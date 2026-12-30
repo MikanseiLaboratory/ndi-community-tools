@@ -64,6 +64,8 @@ bun scripts/prepare-sidecars.mjs release --target universal-apple-darwin
 
 The macOS builds are not notarized. When launching a downloaded DMG, Gatekeeper may require **Open** from the context menu or removal of the quarantine attribute; local development builds are not affected.
 
+`Cargo.toml` keeps release build dependencies unstripped (`[profile.release.build-override] strip = false`). This is required for proc-macro dylibs to load on macOS 27 with the pinned Rust 1.97 toolchain.
+
 The native tools use egui/eframe with wgpu. The launcher is Tauri 2 with a strict content security policy and only starts tool IDs from the compiled manifest; it never accepts an arbitrary executable path from the frontend.
 
 ## Diagnostics and privacy

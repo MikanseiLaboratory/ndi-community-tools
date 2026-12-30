@@ -65,3 +65,9 @@ winreg = "0.55"
 lto = "thin"
 codegen-units = 1
 strip = true
+
+# Cargo strips build dependencies (including proc-macro dylibs) in release
+# builds by default. On macOS 27 with Rust < 1.99, dyld rejects those stripped
+# proc-macro dylibs with "mis-aligned LINKEDIT string pool". Keep them intact.
+[profile.release.build-override]
+strip = false
