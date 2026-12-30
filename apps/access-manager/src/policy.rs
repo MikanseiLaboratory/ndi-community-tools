@@ -5,9 +5,11 @@
 //! enumeration helpers. No value is ever written or deleted, and no privilege
 //! is requested. Other platforms report [`PolicySnapshot::NotApplicable`].
 
+#[cfg(windows)]
 use crate::settings::{REDACTED, is_secret_key};
 
 /// Registry key (relative to `HKEY_LOCAL_MACHINE`) that holds NDI policy overrides.
+#[cfg(windows)]
 pub const POLICY_SUBKEY: &str = r"SOFTWARE\NDI";
 
 /// One registry value found under [`POLICY_SUBKEY`].
@@ -32,6 +34,7 @@ pub struct PolicyReport {
 
 /// Result of the read-only policy lookup.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(not(windows), allow(dead_code))]
 pub enum PolicySnapshot {
     /// Not running on Windows; no policy section is meaningful.
     // Constructed by the non-Windows `read_policy_snapshot` only.
