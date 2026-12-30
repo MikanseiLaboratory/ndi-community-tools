@@ -135,16 +135,16 @@ const ADVANCED_SPECS: &[SettingSpec] = &[
         key: "adapters.allowed",
         title_en: "Allowed network adapters (NIC)",
         title_ja: "許可するネットワークアダプター (NIC)",
-        help_en: "Restricts native NDI to the listed network adapters. A wrong value can hide sources or senders.",
-        help_ja: "純正 NDI が使うネットワークアダプターを制限します。誤った値はソースや送信側が見えなくなる原因になります。",
+        help_en: "Limits native NDI to these adapters. A wrong value hides sources or senders.",
+        help_ja: "純正 NDI が使うアダプターをこの一覧に限定します。誤るとソースや送信側が見えなくなります。",
         caution: Some(Caution::Nic),
     },
     SettingSpec {
         key: "sourcefilter.regex",
         title_en: "Source filter (regular expression)",
         title_ja: "ソースフィルター（正規表現）",
-        help_en: "Regular expression that limits which NDI sources are visible. A wrong expression can hide sources.",
-        help_ja: "表示する NDI ソースを絞り込む正規表現です。誤った式はソースが見えなくなる原因になります。",
+        help_en: "Limits which NDI sources are visible. A wrong pattern hides sources.",
+        help_ja: "表示する NDI ソースを絞る正規表現です。誤るとソースが見えなくなります。",
         caution: Some(Caution::Filter),
     },
     SettingSpec {
@@ -199,8 +199,8 @@ const ADVANCED_SPECS: &[SettingSpec] = &[
         key: "multicast.send",
         title_en: "Multicast send port",
         title_ja: "マルチキャスト送信ポート",
-        help_en: "Multicast UDP transport port used by NDI senders (0 = default). Changing multicast settings affects network load.",
-        help_ja: "NDI 送信側が使うマルチキャスト UDP トランスポートのポート番号です（0 = 既定）。マルチキャストの設定はネットワーク負荷に影響します。",
+        help_en: "Multicast UDP port for senders (0 = default). Multicast changes affect network load.",
+        help_ja: "NDI 送信側のマルチキャスト UDP ポートです（0 = 既定）。マルチキャストの変更はネットワーク負荷に影響します。",
         caution: Some(Caution::Multicast),
     },
     SettingSpec {
@@ -402,8 +402,8 @@ fn show_groups_tab(ui: &mut egui::Ui, language: Language, snapshot: &ConfigSnaps
         egui::Label::new(
             RichText::new(tr(
                 language,
-                "Groups isolate native NDI discovery. Senders and receivers only see devices in the same group; an empty value means the default group.",
-                "グループは純正 NDI の検出を分離します。送信側と受信側は同じグループの機器だけを認識します。空欄は既定のグループです。",
+                "Senders and receivers see only devices in the same group. Empty means the default group.",
+                "送信側と受信側は同じグループの機器だけを認識します。空欄は既定のグループです。",
             ))
             .weak(),
         )
@@ -421,8 +421,8 @@ fn show_external_sources_tab(ui: &mut egui::Ui, language: Language, snapshot: &C
         egui::Label::new(
             RichText::new(tr(
                 language,
-                "External Sources lists native NDI sources outside the local network, together with the discovery servers that find them.",
-                "外部ソースは、ローカルネットワーク外にある純正 NDI ソースと、それを見つけるためのディスカバリーサーバーを扱います。",
+                "Native NDI sources outside the local network, with the discovery servers that find them.",
+                "ローカルネットワーク外の純正 NDI ソースと、それを見つけるディスカバリーサーバーです。",
             ))
             .weak(),
         )
@@ -440,8 +440,8 @@ fn show_advanced_tab(ui: &mut egui::Ui, language: Language, snapshot: &ConfigSna
         egui::Label::new(
             RichText::new(tr(
                 language,
-                "Advanced settings control the machine name, network adapters, source filtering, and transport ports. Items marked with a caution badge can disconnect sources or change network traffic.",
-                "詳細設定は、マシン名、ネットワークアダプター、ソースフィルター、トランスポートのポートを扱います。注意バッジの付いた項目は、ソースが見えなくなったりネットワーク通信が変わったりする原因になります。",
+                "Machine name, adapters, source filter, and transport ports. Caution items can disconnect sources or change network traffic.",
+                "マシン名、アダプター、ソースフィルター、トランスポートのポートです。注意バッジの項目は、ソースが切れたり通信が変わったりします。",
             ))
             .weak(),
         )
@@ -459,8 +459,8 @@ fn show_all_settings_tab(ui: &mut egui::Ui, language: Language, snapshot: &Confi
         egui::Label::new(
             RichText::new(tr(
                 language,
-                "The complete tree read from the configuration file. Unknown keys are shown as-is. Values whose key looks secret-like are replaced with \"(hidden)\".",
-                "設定ファイルから読み取ったツリー全体です。未知のキーもそのまま表示します。秘密情報らしいキーの値は \"(hidden)\" に置換しています。",
+                "Whole tree from the configuration file. Unknown keys are shown as-is; secret-looking values are replaced with \"(hidden)\".",
+                "設定ファイルのツリー全体です。未知のキーはそのまま、秘密情報らしい値は \"(hidden)\" に置換しています。",
             ))
             .weak(),
         )
@@ -626,8 +626,8 @@ fn show_load_error(ui: &mut egui::Ui, language: Language, error: &LoadError) {
                         egui::Label::new(
                             RichText::new(tr(
                                 language,
-                                "This read-only viewer did not create a configuration file. Checked locations:",
-                                "この読み取り専用ビューアーは設定ファイルを作成しません。確認した場所:",
+                                "No configuration file was created. Checked:",
+                                "設定ファイルは作成していません。確認した場所:",
                             ))
                             .color(WARNING_TEXT),
                         )
@@ -648,8 +648,8 @@ fn show_load_error(ui: &mut egui::Ui, language: Language, error: &LoadError) {
                         egui::Label::new(
                             RichText::new(tr(
                                 language,
-                                "Set the NCT_NDI_CONFIG environment variable to read a specific file, then reload.",
-                                "特定のファイルを読むには環境変数 NCT_NDI_CONFIG を指定してから再読み込みしてください。",
+                                "To read a specific file, set NCT_NDI_CONFIG and reload.",
+                                "特定のファイルを読むには、NCT_NDI_CONFIG を設定して再読み込みしてください。",
                             ))
                             .color(WARNING_TEXT),
                         )
@@ -707,8 +707,8 @@ fn show_load_error(ui: &mut egui::Ui, language: Language, error: &LoadError) {
                         egui::Label::new(
                             RichText::new(tr(
                                 language,
-                                "The file has been left exactly as it is. Nothing was repaired, rewritten, or saved.",
-                                "ファイルは一切変更していません。修復・書き換え・保存は行っていません。",
+                                "The file is unchanged: nothing was repaired, rewritten, or saved.",
+                                "ファイルは変更していません（修復・書き換え・保存なし）。",
                             ))
                             .color(WARNING_TEXT),
                         )
