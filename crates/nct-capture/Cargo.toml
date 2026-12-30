@@ -1,0 +1,14 @@
+[package]
+name = "nct-capture"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Windows Graphics Capture adapter for NDI Community Tools"
+
+[dependencies]
+nct-media.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-capture.workspace = true

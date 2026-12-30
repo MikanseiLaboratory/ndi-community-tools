@@ -1,0 +1,21 @@
+[package]
+name = "nct-studio-monitor"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "NDI Community Tools Studio Monitor"
+
+[[bin]]
+name = "nct-studio-monitor"
+path = "src/main.rs"
+
+[dependencies]
+nct-core.workspace = true
+nct-media.workspace = true
+nct-ui.workspace = true
+eframe.workspace = true
+egui.workspace = true
+cpal.workspace = true
+parking_lot.workspace = true

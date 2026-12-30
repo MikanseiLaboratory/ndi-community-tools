@@ -1,2 +1,60 @@
-# ndi-community-tools
-NDI Community Tools
+# NDI Community Tools
+
+Native production utilities for NDI networks, with a Tauri launcher and NDI I/O implemented through [avconduit](https://github.com/MikanseiLaboratory/avconduit). No NDI SDK or NDI Runtime installation is required by the tools in this repository.
+
+This is an independent community project. It is not affiliated with, sponsored by, or endorsed by Vizrt NDI AB. NDI is a trademark of Vizrt NDI AB. The project does not ship official NDI logos, tools, or SDK binaries.
+
+## Tools
+
+| Tool | What it does | Platforms |
+|---|---|---|
+| Studio Monitor | Discover sources, watch video, play audio, use a clean feed, request full/reduced quality, signal and display standard program/preview tally, and control a KVM-capable source. | Windows, macOS, Linux |
+| Test Patterns | Publish color bars, grid, gray ramp, a moving box, and a reference tone. Shows the aggregate tally reported to the sender. | Windows, macOS, Linux |
+| Access Manager | Read-only viewer for the official NDI configuration. Shows warnings and never writes vendor settings. | Windows, macOS, Linux |
+| Screen Capture | Publish a monitor, window, or cropped region using Windows Graphics Capture. Optionally accepts KVM input for a full monitor. | Windows only |
+
+Router, Recorder, virtual webcam, NDI Bridge/Remote, HX encoding, and system-audio capture are not part of this release. Screen Capture is not built for macOS or Linux.
+
+## Access Manager is read-only
+
+The official NDI Access Manager configuration affects every NDI application on the machine. NCT Access Manager only reads the configuration file and, on Windows, HKLM policy overrides. It does not write files, edit the registry, request elevation, or repair a broken configuration.
+
+- Windows file: `%ProgramData%\NDI\ndi-config.v1.json`
+- Other operating systems: known per-user and system locations are searched. `NCT_NDI_CONFIG` can point to an explicit read-only file for inspection or tests.
+- Values that look like passphrases, tokens, secrets, or credentials are redacted.
+- Vendor applications read their configuration at startup, so changes made in the official Access Manager require those applications to restart.
+
+## Standard NDI tally
+
+Tally uses the standard NDI program/preview signaling, not a custom XML schema. Studio Monitor sends the receiver's program and preview flags and shows the state echoed by the source. Test Patterns and Screen Capture show the aggregate program/preview state across their connected receivers.
+
+The tally public API is supplied by the pinned avconduit revision. The wire protocol already carried both flags and the OR across receivers; the facade was extended to expose them without changing the existing `set_tally` behavior.
+
+## Remote input (KVM)
+
+Studio Monitor can control a source that advertises remote input. Screen Capture on Windows can accept remote input when **Allow remote control** is explicitly enabled for a full-monitor capture. It is off by default, resets for each session, and uses Windows `SendInput`.
+
+The current transport and API support pointer position, the two observed pointer buttons, and ASCII key press/release. Wheel, modifier chords, arrow keys, function keys, IME text, clipboard, and file transfer are not supported. Wayland input injection is not provided. Windows UIPI can prevent input into elevated windows. macOS and Linux do not provide the receiving side in this release.
+
+## Build and run
+
+Prerequisites: Rust 1.97, Bun 1.2.19, and the platform libraries required by eframe and Tauri.
+
+```sh
+cargo test --workspace --exclude nct-launcher
+(cd apps/launcher && bun install)
+bun scripts/prepare-sidecars.mjs debug
+bun run --cwd apps/launcher tauri dev
+```
+
+On Linux, install the audio/windowing and Tauri packages listed in `.github/workflows/ci.yml`. On Windows, the launcher also bundles Screen Capture. On macOS/Linux it bundles Studio Monitor, Test Patterns, and Access Manager only.
+
+The native tools use egui/eframe with wgpu. The launcher is Tauri 2 with a strict content security policy and only starts tool IDs from the compiled manifest; it never accepts an arbitrary executable path from the frontend.
+
+## Diagnostics and privacy
+
+Studio Monitor shows read-only counters: frame rate, bitrate, backpressure/drops, preview frames skipped by the bounded channel, reconnect count, and transport latency when available. There are no user-tuned performance presets and no NCT-specific NDI configuration. No telemetry is sent. Logs are local and may contain source names and network addresses.
+
+## License
+
+PolyForm Shield License 1.0.0. avconduit is used under MIT OR Apache-2.0; its notices remain with the dependency. See `LICENSE`.

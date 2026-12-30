@@ -1,0 +1,10 @@
+{
+  "bundle": {
+    "externalBin": [
+      "binaries/nct-studio-monitor",
+      "binaries/nct-test-patterns",
+      "binaries/nct-access-manager",
+      "binaries/nct-screen-capture"
+    ]
+  }
+}

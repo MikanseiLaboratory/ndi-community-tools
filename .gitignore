@@ -1,0 +1,9 @@
+/target/
+/apps/launcher/node_modules/
+/apps/launcher/dist/
+/apps/launcher/src-tauri/target/
+/apps/launcher/src-tauri/binaries/
+/apps/launcher/src-tauri/gen/
+*.log
+.DS_Store
+Thumbs.db

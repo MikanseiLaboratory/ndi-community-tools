@@ -1,0 +1,20 @@
+[package]
+name = "nct-test-patterns"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "NDI Community Tools Test Patterns sender"
+
+[[bin]]
+name = "nct-test-patterns"
+path = "src/main.rs"
+
+[dependencies]
+nct-core.workspace = true
+nct-media.workspace = true
+nct-patterns.workspace = true
+nct-ui.workspace = true
+eframe.workspace = true
+egui.workspace = true
