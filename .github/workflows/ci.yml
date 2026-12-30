@@ -169,3 +169,42 @@ jobs:
       - name: Build Tauri application (no installer bundle)
         working-directory: apps/launcher
         run: bunx tauri build --debug --no-bundle
+
+  installer:
+    name: installer (windows)
+    if: github.event_name == 'pull_request'
+    runs-on: windows-latest
+    steps:
+      - name: Download source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="${{ github.event.pull_request.head.repo.full_name || github.repository }}"
+          ref="${{ github.head_ref || github.ref_name }}"
+          cd "${GITHUB_WORKSPACE}"
+          curl -L --fail --retry 3 "https://github.com/${repo}/archive/refs/heads/${ref}.tar.gz" -o nct-source.tar.gz
+          tar -xzf nct-source.tar.gz --strip-components=1
+          rm nct-source.tar.gz
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.97"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.2.19"
+      - name: Build tools and stage sidecars
+        run: bun scripts/prepare-sidecars.mjs release
+      - name: Install frontend dependencies
+        working-directory: apps/launcher
+        run: bun install --frozen-lockfile
+      - name: Build frontend
+        working-directory: apps/launcher
+        run: bun run build
+      - name: Build Windows NSIS installer
+        working-directory: apps/launcher
+        run: bunx tauri build --ci --bundles nsis
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: nct-windows-installer
+          path: target/release/bundle/nsis/*.exe
+          if-no-files-found: error
