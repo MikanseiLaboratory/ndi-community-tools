@@ -1,0 +1,21 @@
+[package]
+name = "nct-screen-capture"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "NDI Community Tools Screen Capture (Windows)"
+
+[[bin]]
+name = "nct-screen-capture"
+path = "src/main.rs"
+
+[dependencies]
+nct-core.workspace = true
+nct-media.workspace = true
+nct-capture.workspace = true
+nct-input.workspace = true
+nct-ui.workspace = true
+eframe.workspace = true
+egui.workspace = true

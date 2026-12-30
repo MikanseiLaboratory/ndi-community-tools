@@ -1,0 +1,15 @@
+[package]
+name = "nct-input"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "OS input injection for KVM sources (Windows in this release)"
+
+[dependencies]
+nct-media.workspace = true
+thiserror.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true

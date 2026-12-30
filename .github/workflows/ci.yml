@@ -1,0 +1,210 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  fmt:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="${{ github.event.pull_request.head.repo.full_name || github.repository }}"
+          ref="${{ github.head_ref || github.ref_name }}"
+          cd "${GITHUB_WORKSPACE}"
+          curl -L --fail --retry 3 "https://github.com/${repo}/archive/refs/heads/${ref}.tar.gz" -o nct-source.tar.gz
+          tar -xzf nct-source.tar.gz --strip-components=1
+          rm nct-source.tar.gz
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.97"
+          components: rustfmt
+      - run: cargo fmt --all -- --check
+
+  test:
+    name: test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # macos-latest is Apple Silicon; macos-15-intel covers x86_64.
+        os: [ubuntu-22.04, windows-latest, macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Download source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="${{ github.event.pull_request.head.repo.full_name || github.repository }}"
+          ref="${{ github.head_ref || github.ref_name }}"
+          cd "${GITHUB_WORKSPACE}"
+          curl -L --fail --retry 3 "https://github.com/${repo}/archive/refs/heads/${ref}.tar.gz" -o nct-source.tar.gz
+          tar -xzf nct-source.tar.gz --strip-components=1
+          rm nct-source.tar.gz
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.97"
+          components: clippy
+      - name: Install Linux audio and windowing dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config \
+            libasound2-dev \
+            libudev-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            libwayland-dev \
+            libxcb-render0-dev \
+            libxcb-shape0-dev \
+            libxcb-xfixes0-dev \
+            libx11-dev \
+            libxrandr-dev \
+            libxi-dev \
+            libxcursor-dev \
+            libgl1-mesa-dev \
+            libegl1-mesa-dev
+      - name: Clippy
+        run: cargo clippy --workspace --exclude nct-launcher --all-targets -- -D warnings
+      - name: Test
+        run: cargo test --workspace --exclude nct-launcher -- --test-threads=1
+      - name: Run self-contained Advanced capability samples
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for sample in \
+            per_instance_config \
+            encoded_passthrough \
+            lossless_audio \
+            quality_and_stats \
+            color_metadata \
+            queued_sending \
+            synced_av \
+            tally_and_kvm
+          do
+            echo "::group::${sample}"
+            cargo run -q -p nct-advanced-samples --bin "${sample}"
+            echo "::endgroup::"
+          done
+
+  launcher:
+    name: launcher (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows
+            os: windows-latest
+          - name: macos-arm64
+            os: macos-latest
+          - name: macos-x86_64
+            os: macos-15-intel
+          - name: linux
+            os: ubuntu-22.04
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Download source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="${{ github.event.pull_request.head.repo.full_name || github.repository }}"
+          ref="${{ github.head_ref || github.ref_name }}"
+          cd "${GITHUB_WORKSPACE}"
+          curl -L --fail --retry 3 "https://github.com/${repo}/archive/refs/heads/${ref}.tar.gz" -o nct-source.tar.gz
+          tar -xzf nct-source.tar.gz --strip-components=1
+          rm nct-source.tar.gz
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.97"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.2.19"
+      - name: Install Linux Tauri and audio dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            pkg-config \
+            libasound2-dev \
+            libudev-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            libwayland-dev \
+            libxcb-render0-dev \
+            libxcb-shape0-dev \
+            libxcb-xfixes0-dev \
+            libx11-dev \
+            libxrandr-dev \
+            libxi-dev \
+            libxcursor-dev \
+            libgl1-mesa-dev \
+            libegl1-mesa-dev \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libxdo-dev \
+            libssl-dev \
+            patchelf
+      - name: Build tools and stage sidecars
+        run: bun scripts/prepare-sidecars.mjs debug
+      - name: Install frontend dependencies
+        working-directory: apps/launcher
+        run: bun install --frozen-lockfile
+      - name: Build frontend
+        working-directory: apps/launcher
+        run: bun run build
+      - name: Build Tauri application (no installer bundle)
+        working-directory: apps/launcher
+        run: bunx tauri build --debug --no-bundle
+
+  installer:
+    name: installer (windows)
+    if: github.event_name == 'pull_request'
+    runs-on: windows-latest
+    steps:
+      - name: Download source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="${{ github.event.pull_request.head.repo.full_name || github.repository }}"
+          ref="${{ github.head_ref || github.ref_name }}"
+          cd "${GITHUB_WORKSPACE}"
+          curl -L --fail --retry 3 "https://github.com/${repo}/archive/refs/heads/${ref}.tar.gz" -o nct-source.tar.gz
+          tar -xzf nct-source.tar.gz --strip-components=1
+          rm nct-source.tar.gz
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.97"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.2.19"
+      - name: Build tools and stage sidecars
+        run: bun scripts/prepare-sidecars.mjs release
+      - name: Install frontend dependencies
+        working-directory: apps/launcher
+        run: bun install --frozen-lockfile
+      - name: Build frontend
+        working-directory: apps/launcher
+        run: bun run build
+      - name: Build Windows NSIS installer
+        working-directory: apps/launcher
+        run: bunx tauri build --ci --bundles nsis
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: nct-windows-installer
+          path: target/release/bundle/nsis/*.exe
+          if-no-files-found: error
