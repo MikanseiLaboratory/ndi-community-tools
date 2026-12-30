@@ -316,10 +316,7 @@ impl ToolId {
     }
 
     pub const fn is_available_on_this_os(self) -> bool {
-        match self {
-            Self::ScreenCapture => cfg!(windows),
-            _ => true,
-        }
+        !matches!(self, Self::ScreenCapture) || cfg!(windows)
     }
 }
 
