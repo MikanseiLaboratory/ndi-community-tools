@@ -49,11 +49,30 @@ bun run --cwd apps/launcher tauri dev
 
 On Linux, install the audio/windowing and Tauri packages listed in `.github/workflows/ci.yml`. On Windows, the launcher also bundles Screen Capture. On macOS/Linux it bundles Studio Monitor, Test Patterns, and Access Manager only.
 
+### macOS (Apple Silicon and Intel)
+
+The launcher and bundled tools build natively on both architectures. To build a universal application and DMG that runs on Apple Silicon and Intel Macs:
+
+```sh
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+(cd apps/launcher && bun install)
+bun scripts/prepare-sidecars.mjs release --target universal-apple-darwin
+(cd apps/launcher && bunx tauri build --target universal-apple-darwin --bundles app,dmg)
+```
+
+`prepare-sidecars.mjs` compiles each tool for both targets, keeps the per-architecture sidecars that Tauri resolves while building, and creates the lipo-merged `-universal-apple-darwin` sidecars used by the final bundle. A single-architecture build is also supported with `--target aarch64-apple-darwin` or `--target x86_64-apple-darwin`.
+
+The macOS builds are not notarized. When launching a downloaded DMG, Gatekeeper may require **Open** from the context menu or removal of the quarantine attribute; local development builds are not affected.
+
 The native tools use egui/eframe with wgpu. The launcher is Tauri 2 with a strict content security policy and only starts tool IDs from the compiled manifest; it never accepts an arbitrary executable path from the frontend.
 
 ## Diagnostics and privacy
 
 Studio Monitor shows read-only counters: frame rate, bitrate, backpressure/drops, preview frames skipped by the bounded channel, reconnect count, and transport latency when available. There are no user-tuned performance presets and no NCT-specific NDI configuration. No telemetry is sent. Logs are local and may contain source names and network addresses.
+
+## CI and releases
+
+CI runs formatting, Clippy, and tests on Linux, Windows, Apple Silicon macOS, and Intel macOS, and builds the Tauri launcher on all four platforms. Pushing a tag such as `v0.1.0` builds a universal macOS DMG, a Windows NSIS installer, and Linux `.deb`/AppImage packages, then publishes them in a GitHub Release. The release workflow can also be run manually without publishing a release.
 
 ## License
 
