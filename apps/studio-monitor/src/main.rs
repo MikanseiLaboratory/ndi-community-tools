@@ -371,8 +371,8 @@ impl MonitorApp {
             } else {
                 tr(
                     self.language,
-                    "Choose a source on the left to start monitoring.",
-                    "左の一覧からソースを選んでください。",
+                    "Choose a source to start monitoring.",
+                    "ソースを選ぶと監視を始めます。",
                 )
             };
             ui.painter().text(
@@ -529,10 +529,6 @@ impl eframe::App for MonitorApp {
                         );
                         if ui
                             .small_button(tr(self.language, "Refresh", "更新"))
-                            .on_hover_text(tr(self.language,
-                                "Ask discovery for a fresh source list.",
-                                "ソース一覧を再検索します。",
-                            ))
                             .clicked()
                         {
                             self.discovery.refresh();
@@ -655,7 +651,7 @@ impl eframe::App for MonitorApp {
                         }
                         ui.label(
                             egui::RichText::new(tr(self.language,
-                                "Pointer, two buttons and ASCII keys only. No wheel, modifiers, arrows, F-keys or IME.",
+                                "Pointer, two buttons, ASCII keys. No wheel, modifiers, arrows, F-keys, or IME.",
                                 "対応: マウスポインター、マウスの2ボタン、ASCII キー。ホイール、修飾キー、矢印、F キー、IME は未対応。",
                             ))
                             .small()

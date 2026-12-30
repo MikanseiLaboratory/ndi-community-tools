@@ -519,14 +519,14 @@ mod windows_app {
                             ).weak().small());
                         }
                         ui.label(egui::RichText::new(tr(self.language,
-                            "Off by default and reset for each session. Injected with Windows SendInput; elevated windows may refuse input.",
-                            "既定はオフ。セッションごとにリセットされ、Windows の SendInput で入力します。管理者権限のウィンドウには入力できない場合があります。",
+                            "Off each session by default. Uses Windows SendInput; elevated windows may refuse input.",
+                            "既定はオフで、セッションごとにオフへ戻ります。SendInput を使用し、管理者権限のウィンドウには入力できない場合があります。",
                         )).small().weak());
                         if input_active {
                             ui.colored_label(egui::Color32::from_rgb(240, 170, 70), tr(self.language, "Remote input is active", "リモート入力中"));
                         }
                         ui.label(egui::RichText::new(tr(self.language,
-                            "ASCII keys and two pointer buttons only. No wheel, modifiers, arrows, F-keys or IME.",
+                            "ASCII keys and two pointer buttons. No wheel, modifiers, arrows, F-keys, or IME.",
                             "対応: マウスポインター、マウスの2ボタン、ASCII キー。ホイール、修飾キー、矢印、F キー、IME は未対応。",
                         )).small().weak());
                     });
