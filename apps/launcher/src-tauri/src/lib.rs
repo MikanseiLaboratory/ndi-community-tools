@@ -65,7 +65,7 @@ struct SaveSettingsArgs {
 fn labels(language: Language) -> Labels {
     Labels {
         title: "NDI Community Tools".into(),
-        subtitle: tr(language, "Production utilities for NDI networks", "NDI ネットワークのための制作ツール").into(),
+        subtitle: tr(language, "Production utilities for NDI networks", "NDI ネットワーク向けの制作ツール").into(),
         settings: tr(language, "Settings", "設定").into(),
         save: tr(language, "Save", "保存").into(),
         language: tr(language, "Language", "言語").into(),
@@ -73,8 +73,8 @@ fn labels(language: Language) -> Labels {
         version: tr(language, "Version", "バージョン").into(),
         launch: tr(language, "Launch", "起動").into(),
         launching: tr(language, "Launching…", "起動中…").into(),
-        unavailable: tr(language, "Tool binary not found", "ツールのバイナリが見つかりません").into(),
-        unsupported_os: tr(language, "Windows only in this release", "このリリースでは Windows のみ").into(),
+        unavailable: tr(language, "Tool binary not found", "ツールの実行ファイルが見つかりません").into(),
+        unsupported_os: tr(language, "Windows only in this release", "Windows のみ対応").into(),
         close: tr(language, "Close", "閉じる").into(),
         theme_system: tr(language, "System", "システム").into(),
         theme_light: tr(language, "Light", "ライト").into(),
@@ -82,7 +82,7 @@ fn labels(language: Language) -> Labels {
         tagline: tr(
             language,
             "Independent community project. Not affiliated with or endorsed by Vizrt NDI AB. NDI is a trademark of Vizrt NDI AB.",
-            "独立したコミュニティプロジェクトです。Vizrt NDI AB とは提携しておらず、承認も受けていません。NDI は Vizrt NDI AB の商標です。",
+            "独立したコミュニティプロジェクトです。Vizrt NDI AB とは提携・承認関係にありません。NDI は Vizrt NDI AB の商標です。",
         )
         .into(),
     }
@@ -155,17 +155,17 @@ fn build_state(app: &tauri::AppHandle) -> LauncherState {
                     ToolId::TestPatterns => tr(
                         config.language,
                         "Publish color bars, moving patterns and a reference tone.",
-                        "カラーバー、動くパターン、基準トーンを送信します。",
+                        "カラーバー、動くパターン、基準トーンを送出します。",
                     ),
                     ToolId::AccessManager => tr(
                         config.language,
                         "Read-only view of the official NDI configuration with safety warnings.",
-                        "公式 NDI 設定を警告付きで表示する読み取り専用ビューアー。",
+                        "公式 NDI 設定の読み取り専用ビューアー。",
                     ),
                     ToolId::ScreenCapture => tr(
                         config.language,
                         "Send a Windows display, window or region. Optional remote input.",
-                        "Windows の画面・ウィンドウ・領域を送信。任意でリモート入力を受け付けます。",
+                        "Windows の画面・ウィンドウ・領域を送出。リモート入力にも対応。",
                     ),
                 }
                 .into(),

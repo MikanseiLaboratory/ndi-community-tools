@@ -22,7 +22,7 @@ const CAUTION_BG: Color32 = Color32::from_rgb(176, 84, 10);
 /// The mandatory warning banner text, English.
 const WARNING_EN: &str = "This screen is a read-only viewer for native NDI settings. Changes made in the official Access Manager affect every application that uses native NDI. This app does not change anything. Native apps read their configuration at startup, so they must be restarted after a change.";
 /// The mandatory warning banner text, Japanese.
-const WARNING_JA: &str = "この画面は純正 NDI 設定の読み取り専用ビューアーです。公式 Access Manager での変更は純正 NDI を使う全アプリに影響します。変更はこのアプリからは行いません。純正アプリは起動時に設定を読むため再起動が必要です。";
+const WARNING_JA: &str = "純正 NDI 設定の読み取り専用ビューアーです。公式 Access Manager での変更は、純正 NDI を使う全アプリに影響します。設定の変更はこのアプリからは行いません。純正アプリは起動時に設定を読むため、変更後は再起動が必要です。";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Tab {
@@ -45,7 +45,7 @@ impl Tab {
             Self::Groups => tr(language, "Groups", "グループ"),
             Self::ExternalSources => tr(language, "External Sources", "外部ソース"),
             Self::Advanced => tr(language, "Advanced", "詳細設定"),
-            Self::AllSettings => tr(language, "All settings", "すべての設定"),
+            Self::AllSettings => tr(language, "All settings", "全設定"),
         }
     }
 }
@@ -62,14 +62,14 @@ enum Caution {
 impl Caution {
     fn label(self, language: Language) -> &'static str {
         match self {
-            Self::Nic => tr(language, "Caution: NIC selection", "注意: NIC の選択"),
-            Self::Multicast => tr(language, "Caution: multicast", "注意: マルチキャスト"),
-            Self::Network => tr(language, "Caution: network reach", "注意: ネットワーク範囲"),
-            Self::Transport => tr(
+            Self::Nic => tr(
                 language,
-                "Caution: transport ports",
-                "注意: トランスポート設定",
+                "Caution: NIC selection",
+                "注意: ネットワークアダプター",
             ),
+            Self::Multicast => tr(language, "Caution: multicast", "注意: マルチキャスト"),
+            Self::Network => tr(language, "Caution: network reach", "注意: 外部ネットワーク"),
+            Self::Transport => tr(language, "Caution: transport ports", "注意: ポート設定"),
             Self::Filter => tr(language, "Caution: source filter", "注意: ソースフィルター"),
         }
     }
@@ -90,7 +90,7 @@ const GROUP_SPECS: &[SettingSpec] = &[
         title_en: "Send group",
         title_ja: "送信グループ",
         help_en: "NDI group used by senders (outputs) on this machine. An empty value means the default group.",
-        help_ja: "このマシンの NDI 送信側（出力）が使うグループです。空欄は既定のグループです。",
+        help_ja: "このマシンの NDI 送信側が使うグループです。空欄は既定のグループです。",
         caution: None,
     },
     SettingSpec {
@@ -98,7 +98,7 @@ const GROUP_SPECS: &[SettingSpec] = &[
         title_en: "Receive group",
         title_ja: "受信グループ",
         help_en: "NDI group used when this machine discovers sources. An empty value means the default group.",
-        help_ja: "このマシンがソースを検出するときに使うグループです。空欄は既定のグループです。",
+        help_ja: "ソース検出に使うグループです。空欄は既定のグループです。",
         caution: None,
     },
 ];
@@ -109,7 +109,7 @@ const EXTERNAL_SPECS: &[SettingSpec] = &[
         title_en: "External IP addresses",
         title_ja: "外部 IP アドレス",
         help_en: "IP addresses or host names of NDI sources outside the local network. Shown exactly as stored.",
-        help_ja: "ローカルネットワーク外にある NDI ソースの IP アドレスまたはホスト名です。保存された内容をそのまま表示しています。",
+        help_ja: "ローカルネットワーク外の NDI ソースの IP アドレスまたはホスト名です。保存値はそのまま表示します。",
         caution: Some(Caution::Network),
     },
     SettingSpec {
@@ -117,7 +117,7 @@ const EXTERNAL_SPECS: &[SettingSpec] = &[
         title_en: "Discovery servers",
         title_ja: "ディスカバリーサーバー",
         help_en: "Discovery server addresses used to find NDI sources outside the local network.",
-        help_ja: "ローカルネットワーク外の NDI ソースを見つけるためのディスカバリーサーバーのアドレスです。",
+        help_ja: "ローカルネットワーク外の NDI ソースを検索するディスカバリーサーバーのアドレスです。",
         caution: Some(Caution::Network),
     },
 ];
@@ -128,15 +128,15 @@ const ADVANCED_SPECS: &[SettingSpec] = &[
         title_en: "Machine name",
         title_ja: "マシン名",
         help_en: "Name this machine advertises to other NDI devices. An empty value uses the computer name.",
-        help_ja: "他の NDI 機器に通知するこのマシンの名前です。空欄の場合はコンピューター名が使われます。",
+        help_ja: "他の NDI 機器に通知するこのマシンの名前です。空欄はコンピューター名になります。",
         caution: None,
     },
     SettingSpec {
         key: "adapters.allowed",
         title_en: "Allowed network adapters (NIC)",
-        title_ja: "許可するネットワークアダプター (NIC)",
+        title_ja: "許可するネットワークアダプター（NIC）",
         help_en: "Restricts native NDI to the listed network adapters. A wrong value can hide sources or senders.",
-        help_ja: "純正 NDI が使うネットワークアダプターを制限します。誤った値はソースや送信側が見えなくなる原因になります。",
+        help_ja: "純正 NDI が使うネットワークアダプターを制限します。設定を誤るとソースや送信側が見えなくなります。",
         caution: Some(Caution::Nic),
     },
     SettingSpec {
@@ -144,7 +144,7 @@ const ADVANCED_SPECS: &[SettingSpec] = &[
         title_en: "Source filter (regular expression)",
         title_ja: "ソースフィルター（正規表現）",
         help_en: "Regular expression that limits which NDI sources are visible. A wrong expression can hide sources.",
-        help_ja: "表示する NDI ソースを絞り込む正規表現です。誤った式はソースが見えなくなる原因になります。",
+        help_ja: "表示する NDI ソースを絞り込む正規表現です。設定を誤るとソースが見えなくなります。",
         caution: Some(Caution::Filter),
     },
     SettingSpec {
@@ -152,7 +152,7 @@ const ADVANCED_SPECS: &[SettingSpec] = &[
         title_en: "TCP send port",
         title_ja: "TCP 送信ポート",
         help_en: "TCP transport port used by NDI senders (0 = default).",
-        help_ja: "NDI 送信側が使う TCP トランスポートのポート番号です（0 = 既定）。",
+        help_ja: "NDI 送信側が使う TCP ポートです（0 = 既定）。",
         caution: Some(Caution::Transport),
     },
     SettingSpec {
@@ -160,7 +160,7 @@ const ADVANCED_SPECS: &[SettingSpec] = &[
         title_en: "TCP receive port",
         title_ja: "TCP 受信ポート",
         help_en: "TCP transport port used by NDI receivers (0 = default).",
-        help_ja: "NDI 受信側が使う TCP トランスポートのポート番号です（0 = 既定）。",
+        help_ja: "NDI 受信側が使う TCP ポートです（0 = 既定）。",
         caution: Some(Caution::Transport),
     },
     SettingSpec {
@@ -168,7 +168,7 @@ const ADVANCED_SPECS: &[SettingSpec] = &[
         title_en: "RUDP send port",
         title_ja: "RUDP 送信ポート",
         help_en: "Reliable UDP transport port used by NDI senders (0 = default).",
-        help_ja: "NDI 送信側が使う Reliable UDP トランスポートのポート番号です（0 = 既定）。",
+        help_ja: "NDI 送信側が使う Reliable UDP ポートです（0 = 既定）。",
         caution: Some(Caution::Transport),
     },
     SettingSpec {
@@ -176,7 +176,7 @@ const ADVANCED_SPECS: &[SettingSpec] = &[
         title_en: "RUDP receive port",
         title_ja: "RUDP 受信ポート",
         help_en: "Reliable UDP transport port used by NDI receivers (0 = default).",
-        help_ja: "NDI 受信側が使う Reliable UDP トランスポートのポート番号です（0 = 既定）。",
+        help_ja: "NDI 受信側が使う Reliable UDP ポートです（0 = 既定）。",
         caution: Some(Caution::Transport),
     },
     SettingSpec {
@@ -184,7 +184,7 @@ const ADVANCED_SPECS: &[SettingSpec] = &[
         title_en: "Unicast send port",
         title_ja: "ユニキャスト送信ポート",
         help_en: "Unicast UDP transport port used by NDI senders (0 = default).",
-        help_ja: "NDI 送信側が使うユニキャスト UDP トランスポートのポート番号です（0 = 既定）。",
+        help_ja: "NDI 送信側が使うユニキャスト UDP ポートです（0 = 既定）。",
         caution: Some(Caution::Transport),
     },
     SettingSpec {
@@ -192,7 +192,7 @@ const ADVANCED_SPECS: &[SettingSpec] = &[
         title_en: "Unicast receive port",
         title_ja: "ユニキャスト受信ポート",
         help_en: "Unicast UDP transport port used by NDI receivers (0 = default).",
-        help_ja: "NDI 受信側が使うユニキャスト UDP トランスポートのポート番号です（0 = 既定）。",
+        help_ja: "NDI 受信側が使うユニキャスト UDP ポートです（0 = 既定）。",
         caution: Some(Caution::Transport),
     },
     SettingSpec {
@@ -200,7 +200,7 @@ const ADVANCED_SPECS: &[SettingSpec] = &[
         title_en: "Multicast send port",
         title_ja: "マルチキャスト送信ポート",
         help_en: "Multicast UDP transport port used by NDI senders (0 = default). Changing multicast settings affects network load.",
-        help_ja: "NDI 送信側が使うマルチキャスト UDP トランスポートのポート番号です（0 = 既定）。マルチキャストの設定はネットワーク負荷に影響します。",
+        help_ja: "NDI 送信側が使うマルチキャスト UDP ポートです（0 = 既定）。変更するとネットワーク負荷が変わります。",
         caution: Some(Caution::Multicast),
     },
     SettingSpec {
@@ -208,7 +208,7 @@ const ADVANCED_SPECS: &[SettingSpec] = &[
         title_en: "Multicast receive port",
         title_ja: "マルチキャスト受信ポート",
         help_en: "Multicast UDP transport port used by NDI receivers (0 = default). Changing multicast settings affects network load.",
-        help_ja: "NDI 受信側が使うマルチキャスト UDP トランスポートのポート番号です（0 = 既定）。マルチキャストの設定はネットワーク負荷に影響します。",
+        help_ja: "NDI 受信側が使うマルチキャスト UDP ポートです（0 = 既定）。変更するとネットワーク負荷が変わります。",
         caution: Some(Caution::Multicast),
     },
 ];
@@ -261,7 +261,7 @@ impl AccessManagerApp {
                         RichText::new(tr(
                             self.language,
                             "READ-ONLY VIEWER — NOT THE OFFICIAL ACCESS MANAGER",
-                            "読み取り専用ビューアー — 公式 Access Manager ではありません",
+                            "読み取り専用ビューアー（公式 Access Manager ではありません）",
                         ))
                         .size(16.0)
                         .strong()
@@ -307,7 +307,7 @@ impl AccessManagerApp {
                             RichText::new(tr(
                                 self.language,
                                 "Config file: not detected",
-                                "設定ファイル: 未検出",
+                                "設定ファイル: 見つかりません",
                             ))
                             .strong(),
                         );
@@ -330,18 +330,22 @@ impl AccessManagerApp {
                     .button(tr(
                         self.language,
                         "Reload from disk (read-only)",
-                        "ディスクから再読み込み（読み取り専用）",
+                        "ファイルを再読み込み",
                     ))
                     .clicked()
                 {
                     reload = true;
                 }
                 if let Ok(snapshot) = &self.config {
-                    let mut details = vec![format!("{} bytes", snapshot.size_bytes)];
+                    let mut details = vec![format!(
+                        "{} {}",
+                        snapshot.size_bytes,
+                        tr(self.language, "bytes", "バイト")
+                    )];
                     if let Some(modified) = snapshot.modified.and_then(format_system_time_utc) {
                         details.push(format!(
                             "{} {modified}",
-                            tr(self.language, "modified", "更新")
+                            tr(self.language, "modified", "更新日時")
                         ));
                     }
                     ui.label(RichText::new(details.join(" · ")).weak());
@@ -350,7 +354,7 @@ impl AccessManagerApp {
                     RichText::new(tr(
                         self.language,
                         "This app never writes to the configuration file or the registry.",
-                        "このアプリは設定ファイルやレジストリへ一切書き込みません。",
+                        "設定ファイルとレジストリは変更しません。",
                     ))
                     .weak(),
                 );
@@ -403,7 +407,7 @@ fn show_groups_tab(ui: &mut egui::Ui, language: Language, snapshot: &ConfigSnaps
             RichText::new(tr(
                 language,
                 "Groups isolate native NDI discovery. Senders and receivers only see devices in the same group; an empty value means the default group.",
-                "グループは純正 NDI の検出を分離します。送信側と受信側は同じグループの機器だけを認識します。空欄は既定のグループです。",
+                "NDI の送信側と受信側は、同じグループの相手だけを認識します。空欄は既定のグループです。",
             ))
             .weak(),
         )
@@ -422,7 +426,7 @@ fn show_external_sources_tab(ui: &mut egui::Ui, language: Language, snapshot: &C
             RichText::new(tr(
                 language,
                 "External Sources lists native NDI sources outside the local network, together with the discovery servers that find them.",
-                "外部ソースは、ローカルネットワーク外にある純正 NDI ソースと、それを見つけるためのディスカバリーサーバーを扱います。",
+                "ローカルネットワーク外の純正 NDI ソースと、その検索に使うディスカバリーサーバーの設定です。",
             ))
             .weak(),
         )
@@ -441,7 +445,7 @@ fn show_advanced_tab(ui: &mut egui::Ui, language: Language, snapshot: &ConfigSna
             RichText::new(tr(
                 language,
                 "Advanced settings control the machine name, network adapters, source filtering, and transport ports. Items marked with a caution badge can disconnect sources or change network traffic.",
-                "詳細設定は、マシン名、ネットワークアダプター、ソースフィルター、トランスポートのポートを扱います。注意バッジの付いた項目は、ソースが見えなくなったりネットワーク通信が変わったりする原因になります。",
+                "マシン名、ネットワークアダプター、ソースフィルター、トランスポートポートの設定です。注意マークの付いた項目は、ソースが見えなくなったり通信が変わったりする可能性があります。",
             ))
             .weak(),
         )
@@ -454,13 +458,13 @@ fn show_advanced_tab(ui: &mut egui::Ui, language: Language, snapshot: &ConfigSna
 }
 
 fn show_all_settings_tab(ui: &mut egui::Ui, language: Language, snapshot: &ConfigSnapshot) {
-    ui.heading(tr(language, "All settings", "すべての設定"));
+    ui.heading(tr(language, "All settings", "全設定"));
     ui.add(
         egui::Label::new(
             RichText::new(tr(
                 language,
                 "The complete tree read from the configuration file. Unknown keys are shown as-is. Values whose key looks secret-like are replaced with \"(hidden)\".",
-                "設定ファイルから読み取ったツリー全体です。未知のキーもそのまま表示します。秘密情報らしいキーの値は \"(hidden)\" に置換しています。",
+                "設定ファイルから読み取ったツリー全体です。未知のキーもそのまま表示します。秘密情報らしい値は \"(hidden)\" に置き換えます。",
             ))
             .weak(),
         )
@@ -563,13 +567,9 @@ fn setting_row(
                 }
                 None => {
                     ui.label(
-                        RichText::new(tr(
-                            language,
-                            "(not set in this file)",
-                            "（このファイルには未設定）",
-                        ))
-                        .weak()
-                        .italics(),
+                        RichText::new(tr(language, "(not set in this file)", "（未設定）"))
+                            .weak()
+                            .italics(),
                     );
                 }
             }
@@ -580,7 +580,7 @@ fn setting_row(
 fn value_text(value: &Value, language: Language) -> String {
     match value {
         Value::String(text) if text.is_empty() => {
-            tr(language, "(empty string)", "（空文字列）").to_string()
+            tr(language, "(empty string)", "（空文字）").to_string()
         }
         Value::String(text) => text.clone(),
         Value::Null => tr(language, "(null)", "（null）").to_string(),
@@ -627,7 +627,7 @@ fn show_load_error(ui: &mut egui::Ui, language: Language, error: &LoadError) {
                             RichText::new(tr(
                                 language,
                                 "This read-only viewer did not create a configuration file. Checked locations:",
-                                "この読み取り専用ビューアーは設定ファイルを作成しません。確認した場所:",
+                                "設定ファイルは作成しません。確認した場所:",
                             ))
                             .color(WARNING_TEXT),
                         )
@@ -649,7 +649,7 @@ fn show_load_error(ui: &mut egui::Ui, language: Language, error: &LoadError) {
                             RichText::new(tr(
                                 language,
                                 "Set the NCT_NDI_CONFIG environment variable to read a specific file, then reload.",
-                                "特定のファイルを読むには環境変数 NCT_NDI_CONFIG を指定してから再読み込みしてください。",
+                                "別のファイルを読むには環境変数 NCT_NDI_CONFIG で指定し、再読み込みしてください。",
                             ))
                             .color(WARNING_TEXT),
                         )
@@ -685,7 +685,7 @@ fn show_load_error(ui: &mut egui::Ui, language: Language, error: &LoadError) {
                         RichText::new(tr(
                             language,
                             "The NDI configuration file is not valid JSON",
-                            "NDI 設定ファイルが正しい JSON ではありません",
+                            "NDI 設定ファイルの JSON が不正です",
                         ))
                         .strong()
                         .size(16.0)
@@ -708,7 +708,7 @@ fn show_load_error(ui: &mut egui::Ui, language: Language, error: &LoadError) {
                             RichText::new(tr(
                                 language,
                                 "The file has been left exactly as it is. Nothing was repaired, rewritten, or saved.",
-                                "ファイルは一切変更していません。修復・書き換え・保存は行っていません。",
+                                "ファイルは変更していません。修復や保存も行いません。",
                             ))
                             .color(WARNING_TEXT),
                         )
@@ -725,7 +725,7 @@ fn show_policy_section(ui: &mut egui::Ui, language: Language, policy: &PolicySna
     ui.heading(tr(
         language,
         "Policy overrides (read-only)",
-        "ポリシー上書き（読み取り専用）",
+        "ポリシーによる上書き（読み取り専用）",
     ));
     match policy {
         PolicySnapshot::NotApplicable => {
@@ -734,7 +734,7 @@ fn show_policy_section(ui: &mut egui::Ui, language: Language, policy: &PolicySna
                     RichText::new(tr(
                         language,
                         "Not applicable on this OS. Windows management policy under HKLM\\SOFTWARE\\NDI is read only on Windows.",
-                        "この OS では対象外です。Windows の管理ポリシー HKLM\\SOFTWARE\\NDI は Windows でのみ読み取ります。",
+                        "この OS では対象外です。HKLM\\SOFTWARE\\NDI の管理ポリシーは Windows でのみ読み取ります。",
                     ))
                     .weak(),
                 )
@@ -747,7 +747,7 @@ fn show_policy_section(ui: &mut egui::Ui, language: Language, policy: &PolicySna
                     RichText::new(tr(
                         language,
                         "No policy overrides found under HKLM\\SOFTWARE\\NDI. The values shown above come only from the configuration file.",
-                        "HKLM\\SOFTWARE\\NDI 配下にポリシー上書きは見つかりませんでした。上に表示した値は設定ファイルのものだけです。",
+                        "HKLM\\SOFTWARE\\NDI にポリシーによる上書きはありません。上の値は設定ファイルの内容です。",
                     ))
                     .weak(),
                 )
@@ -760,7 +760,7 @@ fn show_policy_section(ui: &mut egui::Ui, language: Language, policy: &PolicySna
                     RichText::new(tr(
                         language,
                         "Registry values under HKLM\\SOFTWARE\\NDI override the configuration file for native NDI apps. They are shown for reference only and cannot be changed here.",
-                        "HKLM\\SOFTWARE\\NDI 配下のレジストリ値は、純正 NDI アプリでは設定ファイルより優先されます。参照用の表示のみで、ここからは変更できません。",
+                        "HKLM\\SOFTWARE\\NDI のレジストリ値は、純正 NDI アプリでは設定ファイルより優先されます。ここでは表示のみで、変更できません。",
                     ))
                     .weak(),
                 )
@@ -773,7 +773,7 @@ fn show_policy_section(ui: &mut egui::Ui, language: Language, policy: &PolicySna
                         RichText::new(tr(
                             language,
                             "The policy key exists but contains no values or subkeys.",
-                            "ポリシーキーは存在しますが、値やサブキーはありません。",
+                            "ポリシーキーはありますが、値もサブキーもありません。",
                         ))
                         .weak(),
                     )
@@ -808,7 +808,7 @@ fn show_policy_section(ui: &mut egui::Ui, language: Language, policy: &PolicySna
                         tr(
                             language,
                             "Could not read policy overrides under HKLM\\SOFTWARE\\NDI",
-                            "HKLM\\SOFTWARE\\NDI のポリシー上書きを読み取れませんでした",
+                            "HKLM\\SOFTWARE\\NDI のポリシーを読み取れませんでした",
                         )
                     ))
                     .color(ERROR_COLOR),

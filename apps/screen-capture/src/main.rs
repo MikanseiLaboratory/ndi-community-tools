@@ -185,7 +185,7 @@ mod windows_app {
                         tr(
                             self.language,
                             "Remote input is offered only when capturing a full monitor.",
-                            "リモート入力はモニター全体をキャプチャするときだけ提供できます。",
+                            "リモート入力はモニター全体のキャプチャでのみ利用できます。",
                         )
                         .into(),
                     );
@@ -384,9 +384,9 @@ mod windows_app {
                     ui.label(egui::RichText::new(tr(self.language, "Windows", "Windows")).weak());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let label = if running {
-                            tr(self.language, "Stop sending", "送信を停止")
+                            tr(self.language, "Stop sending", "送出を停止")
                         } else {
-                            tr(self.language, "Start sending", "送信を開始")
+                            tr(self.language, "Start sending", "送出を開始")
                         };
                         let button = egui::Button::new(egui::RichText::new(label).strong()).fill(
                             if running {
@@ -427,7 +427,7 @@ mod windows_app {
                                         target.name, target.width, target.height
                                     )
                                 })
-                                .unwrap_or_else(|| tr(self.language, "No targets", "対象なし").into());
+                                .unwrap_or_else(|| tr(self.language, "No targets", "対象がありません").into());
                             egui::ComboBox::from_id_salt("target")
                                 .width(270.0)
                                 .selected_text(selected)
@@ -487,7 +487,7 @@ mod windows_app {
                                 ui.add(egui::DragValue::new(&mut self.crop[3]).range(1..=16_384));
                             });
                         });
-                        ui.checkbox(&mut self.scale_enabled, tr(self.language, "Scale output", "出力を拡大縮小"));
+                        ui.checkbox(&mut self.scale_enabled, tr(self.language, "Scale output", "出力を拡大・縮小"));
                         ui.add_enabled_ui(self.scale_enabled, |ui| {
                             ui.horizontal(|ui| {
                                 ui.label("W");
@@ -497,7 +497,7 @@ mod windows_app {
                             });
                         });
                         ui.separator();
-                        ui.label(egui::RichText::new(tr(self.language, "REMOTE INPUT (KVM)", "リモート入力 (KVM)")).small().strong());
+                        ui.label(egui::RichText::new(tr(self.language, "REMOTE INPUT (KVM)", "リモート入力（KVM）")).small().strong());
                         let full_display = self
                             .targets
                             .get(self.target_index)
@@ -520,14 +520,14 @@ mod windows_app {
                         }
                         ui.label(egui::RichText::new(tr(self.language,
                             "Off by default and reset for each session. Injected with Windows SendInput; elevated windows may refuse input.",
-                            "既定はオフで、セッションごとに戻ります。Windows の SendInput で注入します。管理者権限のウィンドウには入力できない場合があります。",
+                            "既定はオフ。セッションごとにリセットされ、Windows の SendInput で入力します。管理者権限のウィンドウには入力できない場合があります。",
                         )).small().weak());
                         if input_active {
-                            ui.colored_label(egui::Color32::from_rgb(240, 170, 70), tr(self.language, "Remote input is active", "リモート入力を受付中"));
+                            ui.colored_label(egui::Color32::from_rgb(240, 170, 70), tr(self.language, "Remote input is active", "リモート入力中"));
                         }
                         ui.label(egui::RichText::new(tr(self.language,
                             "ASCII keys and two pointer buttons only. No wheel, modifiers, arrows, F-keys or IME.",
-                            "ASCIIキーとポインターの2ボタンのみ。ホイール、修飾キー、矢印、Fキー、IMEは非対応です。",
+                            "対応: マウスポインター、マウスの2ボタン、ASCII キー。ホイール、修飾キー、矢印、F キー、IME は未対応。",
                         )).small().weak());
                     });
                 });
@@ -573,7 +573,7 @@ mod windows_app {
                             egui::RichText::new(tr(
                                 self.language,
                                 "Start sending to see captured frames here.",
-                                "送信を開始すると、取得したフレームがここに表示されます。",
+                                "送出を開始すると、キャプチャ映像がここに表示されます。",
                             ))
                             .weak(),
                         );
@@ -582,7 +582,7 @@ mod windows_app {
                     ui.horizontal_wrapped(|ui| {
                         ui.label(
                             egui::RichText::new(if running {
-                                tr(self.language, "Sending", "送信中")
+                                tr(self.language, "Sending", "送出中")
                             } else {
                                 tr(self.language, "Stopped", "停止中")
                             })

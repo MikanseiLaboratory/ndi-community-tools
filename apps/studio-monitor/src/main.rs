@@ -367,12 +367,12 @@ impl MonitorApp {
         } else {
             self.video_rect = None;
             let text = if self.session.is_some() {
-                tr(self.language, "Waiting for video…", "映像を待っています…")
+                tr(self.language, "Waiting for video…", "映像を待機中…")
             } else {
                 tr(
                     self.language,
                     "Choose a source on the left to start monitoring.",
-                    "左の一覧からソースを選ぶと監視を始めます。",
+                    "左の一覧からソースを選んでください。",
                 )
             };
             ui.painter().text(
@@ -475,7 +475,7 @@ impl eframe::App for MonitorApp {
                             .on_hover_text(tr(
                                 self.language,
                                 "Stop receiving the current source.",
-                                "現在のソースの受信を停止します。",
+                                "現在のソースから切断します。",
                             ))
                             .clicked()
                     {
@@ -531,7 +531,7 @@ impl eframe::App for MonitorApp {
                             .small_button(tr(self.language, "Refresh", "更新"))
                             .on_hover_text(tr(self.language,
                                 "Ask discovery for a fresh source list.",
-                                "検出にソース一覧の更新を依頼します。",
+                                "ソース一覧を再検索します。",
                             ))
                             .clicked()
                         {
@@ -542,7 +542,7 @@ impl eframe::App for MonitorApp {
                         ui.label(
                             egui::RichText::new(tr(self.language,
                                 "Searching the LAN for NDI sources…",
-                                "LAN 上の NDI ソースを検索しています…",
+                                "LAN の NDI ソースを検索中…",
                             ))
                             .weak(),
                         );
@@ -582,14 +582,14 @@ impl eframe::App for MonitorApp {
                         if let Some(message) = &self.tally_unsupported {
                             ui.colored_label(
                                 Color32::from_rgb(235, 170, 70),
-                                format!("{}: {message}", tr(self.language, "Tally unsupported", "タリー非対応")),
+                                format!("{}: {message}", tr(self.language, "Tally unsupported", "タリー未対応")),
                             );
                         }
                     } else {
                         ui.label(
                             egui::RichText::new(tr(self.language,
                                 "Connect to a source to signal tally.",
-                                "ソースに接続するとタリーを送れます。",
+                                "接続するとタリーを送信できます。",
                             ))
                             .weak(),
                         );
@@ -611,7 +611,7 @@ impl eframe::App for MonitorApp {
                         )
                         .show_ui(ui, |ui| {
                             if self.audio_devices.is_empty() {
-                                ui.label(tr(self.language, "No output devices", "出力デバイスなし"));
+                                ui.label(tr(self.language, "No output devices", "出力デバイスがありません"));
                             }
                             for (index, name) in self.audio_devices.iter().enumerate() {
                                 if ui
@@ -626,12 +626,12 @@ impl eframe::App for MonitorApp {
                         match player.status() {
                             AudioStatus::Ready { .. } => {}
                             AudioStatus::Starting => {
-                                ui.label(egui::RichText::new(tr(self.language, "Opening audio…", "音声を開いています…")).weak());
+                                ui.label(egui::RichText::new(tr(self.language, "Opening audio…", "音声出力を準備中…")).weak());
                             }
                             AudioStatus::Unavailable(reason) => {
                                 ui.colored_label(
                                     Color32::from_rgb(235, 170, 70),
-                                    format!("{}: {reason}", tr(self.language, "Audio unavailable", "音声を利用できません")),
+                                    format!("{}: {reason}", tr(self.language, "Audio unavailable", "音声を再生できません")),
                                 );
                             }
                         }
@@ -646,17 +646,17 @@ impl eframe::App for MonitorApp {
                             let text = if self.remote_capture {
                                 tr(self.language,
                                     "Sending input. Ctrl+Alt+Esc releases it.",
-                                    "入力送信中。Ctrl+Alt+Esc で解除します。",
+                                    "入力送信中。Ctrl+Alt+Esc で停止します。",
                                 )
                             } else {
-                                tr(self.language, "Click the video to send input.", "映像をクリックすると入力送信を始めます。")
+                                tr(self.language, "Click the video to send input.", "映像をクリックすると入力送信を開始します。")
                             };
                             ui.colored_label(Color32::from_rgb(240, 180, 80), text);
                         }
                         ui.label(
                             egui::RichText::new(tr(self.language,
                                 "Pointer, two buttons and ASCII keys only. No wheel, modifiers, arrows, F-keys or IME.",
-                                "ポインター、2ボタン、ASCIIキーのみ。ホイール、修飾キー、矢印、Fキー、IMEは非対応です。",
+                                "対応: マウスポインター、マウスの2ボタン、ASCII キー。ホイール、修飾キー、矢印、F キー、IME は未対応。",
                             ))
                             .small()
                             .weak(),
@@ -665,7 +665,7 @@ impl eframe::App for MonitorApp {
                         ui.label(
                             egui::RichText::new(tr(self.language,
                                 "This source does not advertise remote input.",
-                                "このソースはリモート入力を受け付けていません。",
+                                "このソースはリモート操作に未対応です。",
                             ))
                             .weak(),
                         );
@@ -685,17 +685,17 @@ impl eframe::App for MonitorApp {
                     ));
                     ui.label(format!(
                         "{} {}",
-                        tr(self.language, "Dropped by transport", "トランスポート破棄"),
+                        tr(self.language, "Dropped by transport", "転送による破棄"),
                         self.stats.video.dropped + self.stats.audio.dropped
                     ));
                     ui.label(format!(
                         "{} {}",
-                        tr(self.language, "Preview skipped", "プレビューで省略"),
+                        tr(self.language, "Preview skipped", "プレビュー省略"),
                         self.stats.preview_dropped
                     ));
                     ui.label(format!(
                         "{} {}",
-                        tr(self.language, "Reconnects", "再接続"),
+                        tr(self.language, "Reconnects", "再接続回数"),
                         self.stats.reconnects
                     ));
                     if let Some(latency) = self.stats.video.latency_ms {

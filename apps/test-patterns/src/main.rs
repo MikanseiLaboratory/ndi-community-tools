@@ -265,9 +265,9 @@ impl eframe::App for PatternsApp {
                 ui.label(egui::RichText::new("Test Patterns").weak());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let label = if running {
-                        tr(self.language, "Stop sending", "送信を停止")
+                        tr(self.language, "Stop sending", "送出を停止")
                     } else {
-                        tr(self.language, "Start sending", "送信を開始")
+                        tr(self.language, "Start sending", "送出を開始")
                     };
                     let button =
                         egui::Button::new(egui::RichText::new(label).strong()).fill(if running {
@@ -392,7 +392,7 @@ impl eframe::App for PatternsApp {
                         egui::RichText::new(tr(
                             self.language,
                             "Settings apply the next time sending starts.",
-                            "設定は次回の送信開始から反映されます。",
+                            "変更は次回の送出から反映されます。",
                         ))
                         .weak()
                         .small(),
@@ -421,7 +421,7 @@ impl eframe::App for PatternsApp {
                     egui::RichText::new(tr(
                         self.language,
                         "Program and preview are combined across every connected receiver.",
-                        "番組とプレビューは接続中の全レシーバーの状態をまとめた結果です。",
+                        "接続中の全レシーバーの番組・プレビュー状態を集約しています。",
                     ))
                     .weak(),
                 );
@@ -441,7 +441,7 @@ impl eframe::App for PatternsApp {
                 ui.add_space(10.0);
                 ui.horizontal_wrapped(|ui| {
                     let status = if running {
-                        tr(self.language, "Sending", "送信中")
+                        tr(self.language, "Sending", "送出中")
                     } else {
                         tr(self.language, "Stopped", "停止中")
                     };
@@ -460,7 +460,7 @@ impl eframe::App for PatternsApp {
                         ));
                         ui.label(format!(
                             "{} {}",
-                            tr(self.language, "Reconnects", "再接続"),
+                            tr(self.language, "Reconnects", "再接続回数"),
                             stats.reconnects
                         ));
                     }
@@ -471,7 +471,7 @@ impl eframe::App for PatternsApp {
                         egui::RichText::new(tr(
                             self.language,
                             "Start sending to publish this source on the LAN.",
-                            "送信を開始すると、このソースを LAN に公開します。",
+                            "送出を開始すると、このソースが LAN に公開されます。",
                         ))
                         .weak(),
                     );
