@@ -16,9 +16,14 @@ jobs:
   fmt:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: ${{ github.head_ref || github.ref_name }}
+      - name: Download source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="${{ github.event.pull_request.head.repo.full_name || github.repository }}"
+          ref="${{ github.head_ref || github.ref_name }}"
+          curl -L --fail --retry 3 "https://github.com/${repo}/archive/refs/heads/${ref}.tar.gz" -o "${RUNNER_TEMP}/nct-source.tar.gz"
+          tar -xzf "${RUNNER_TEMP}/nct-source.tar.gz" --strip-components=1 -C "${GITHUB_WORKSPACE}"
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.97"
@@ -33,9 +38,14 @@ jobs:
         os: [ubuntu-22.04, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: ${{ github.head_ref || github.ref_name }}
+      - name: Download source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="${{ github.event.pull_request.head.repo.full_name || github.repository }}"
+          ref="${{ github.head_ref || github.ref_name }}"
+          curl -L --fail --retry 3 "https://github.com/${repo}/archive/refs/heads/${ref}.tar.gz" -o "${RUNNER_TEMP}/nct-source.tar.gz"
+          tar -xzf "${RUNNER_TEMP}/nct-source.tar.gz" --strip-components=1 -C "${GITHUB_WORKSPACE}"
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.97"
@@ -88,9 +98,14 @@ jobs:
     name: launcher (windows)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: ${{ github.head_ref || github.ref_name }}
+      - name: Download source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="${{ github.event.pull_request.head.repo.full_name || github.repository }}"
+          ref="${{ github.head_ref || github.ref_name }}"
+          curl -L --fail --retry 3 "https://github.com/${repo}/archive/refs/heads/${ref}.tar.gz" -o "${RUNNER_TEMP}/nct-source.tar.gz"
+          tar -xzf "${RUNNER_TEMP}/nct-source.tar.gz" --strip-components=1 -C "${GITHUB_WORKSPACE}"
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.97"
