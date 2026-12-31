@@ -196,7 +196,12 @@ jobs:
       - name: Test launcher
         working-directory: apps/launcher/src-tauri
         run: cargo test
+      - name: Build Tauri application (macOS app bundle)
+        if: runner.os == 'macOS'
+        working-directory: apps/launcher
+        run: bunx tauri build --debug --bundles app
       - name: Build Tauri application (no installer bundle)
+        if: runner.os != 'macOS'
         working-directory: apps/launcher
         run: bunx tauri build --debug --no-bundle
       - name: Verify macOS local network declarations
