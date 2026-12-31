@@ -165,25 +165,37 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
           for bin in target/debug/nct-studio-monitor target/debug/nct-test-patterns; do
             test -f "$bin"
-            otool -l "$bin" | grep -q '__info_plist'
-            strings "$bin" | grep -q 'NSLocalNetworkUsageDescription'
-            strings "$bin" | grep -q '_ndi._tcp'
+            otool -l "$bin" > "$tmp/otool.txt"
+            grep -q '__info_plist' "$tmp/otool.txt"
+            strings -a "$bin" > "$tmp/strings.txt"
+            grep -q 'NSLocalNetworkUsageDescription' "$tmp/strings.txt"
+            grep -q '_ndi._tcp' "$tmp/strings.txt"
           done
           for app in "NCT Studio Monitor" "NCT Test Patterns"; do
-            plist="apps/launcher/src-tauri/binaries/$app.app/Contents/Info.plist"
+            bundle="apps/launcher/src-tauri/binaries/$app.app"
+            plist="$bundle/Contents/Info.plist"
             test -f "$plist"
-            plutil -extract NSLocalNetworkUsageDescription raw "$plist" >/dev/null
-            plutil -extract NSBonjourServices raw "$plist" | grep -q '_ndi._tcp'
+            plutil -extract NSLocalNetworkUsageDescription raw -o - "$plist" > "$tmp/usage.txt"
+            test -s "$tmp/usage.txt"
+            plutil -extract NSBonjourServices xml1 -o - "$plist" > "$tmp/bonjour.xml"
+            grep -q '<string>_ndi._tcp</string>' "$tmp/bonjour.xml"
+            codesign --verify --deep --strict "$bundle"
           done
-          codesign -dv --verbose=2 "apps/launcher/src-tauri/binaries/NCT Studio Monitor.app" 2>&1 | grep -q 'Identifier=lab.mikansei.nct-studio-monitor'
+          codesign -dv --verbose=2 "apps/launcher/src-tauri/binaries/NCT Studio Monitor.app" > "$tmp/codesign.txt" 2>&1
+          grep -q 'Identifier=lab.mikansei.nct-studio-monitor' "$tmp/codesign.txt"
       - name: Install frontend dependencies
         working-directory: apps/launcher
         run: bun install --frozen-lockfile
       - name: Build frontend
         working-directory: apps/launcher
         run: bun run build
+      - name: Test launcher
+        working-directory: apps/launcher/src-tauri
+        run: cargo test
       - name: Build Tauri application (no installer bundle)
         working-directory: apps/launcher
         run: bunx tauri build --debug --no-bundle
@@ -192,15 +204,27 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          plist="target/debug/bundle/macos/NDI Community Tools.app/Contents/Info.plist"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          bundle="target/debug/bundle/macos/NDI Community Tools.app"
+          plist="$bundle/Contents/Info.plist"
           test -f "$plist"
-          plutil -extract NSLocalNetworkUsageDescription raw "$plist" >/dev/null
-          plutil -extract NSBonjourServices raw "$plist" | grep -q '_ndi._tcp'
-          for app in "NCT Studio Monitor" "NCT Test Patterns"; do
-            tool_plist="target/debug/bundle/macos/NDI Community Tools.app/Contents/Resources/tools/$app.app/Contents/Info.plist"
+          plutil -extract NSLocalNetworkUsageDescription raw -o - "$plist" > "$tmp/usage.txt"
+          test -s "$tmp/usage.txt"
+          plutil -extract NSBonjourServices xml1 -o - "$plist" > "$tmp/launcher-bonjour.xml"
+          grep -q '<string>_ndi._tcp</string>' "$tmp/launcher-bonjour.xml"
+          for entry in "NCT Studio Monitor:nct-studio-monitor" "NCT Test Patterns:nct-test-patterns"; do
+            app="${entry%%:*}"
+            exe="${entry##*:}"
+            tool_app="$bundle/Contents/Resources/tools/$app.app"
+            tool_plist="$tool_app/Contents/Info.plist"
             test -f "$tool_plist"
-            plutil -extract NSLocalNetworkUsageDescription raw "$tool_plist" >/dev/null
-            plutil -extract NSBonjourServices raw "$tool_plist" | grep -q '_ndi._tcp'
+            plutil -extract NSLocalNetworkUsageDescription raw -o - "$tool_plist" > "$tmp/tool-usage.txt"
+            test -s "$tmp/tool-usage.txt"
+            plutil -extract NSBonjourServices xml1 -o - "$tool_plist" > "$tmp/tool-bonjour.xml"
+            grep -q '<string>_ndi._tcp</string>' "$tmp/tool-bonjour.xml"
+            test -x "$tool_app/Contents/MacOS/$exe"
+            codesign --verify --deep --strict "$tool_app"
           done
 
   installer:
