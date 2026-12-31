@@ -70,7 +70,7 @@ The native tools use egui/eframe with wgpu. The launcher is Tauri 2 with a stric
 
 ## Diagnostics and privacy
 
-Studio Monitor shows read-only counters: frame rate, bitrate, backpressure/drops, preview frames skipped by the bounded channel, reconnect count, and transport latency when available. Its advanced diagnostics also show declared colour primaries/transfer/matrix/range, declared bit depth, the received audio format, opaque source metadata when supplied, and the capabilities reported by the source. These are display-only: the reconstructed picture is still 8-bit.
+Studio Monitor shows read-only reception diagnostics: frame rate, a measured receive bitrate from byte deltas, cumulative receiver drops, the drop rate over the latest interval, preview frames skipped by the bounded channel, the longest video-frame arrival gap, reconnect count, and transport latency when the transport reports it. The drop rate covers avconduit receiver drops and preview-channel skips, not wire packet loss; the current relay does not expose packet-loss counters. Its advanced diagnostics also show declared colour primaries/transfer/matrix/range, declared bit depth, the received audio format, opaque source metadata when supplied, and the capabilities reported by the source. These are display-only: the reconstructed picture is still 8-bit.
 
 **Auto quality** is an opt-in, per-session control. It starts at full quality, requests the reduced stream after two consecutive intervals with dropped frames, and returns to full after ten clean intervals. A manual quality choice turns it off. It is not persisted as an NDI configuration and does not modify vendor settings. No telemetry is sent. Logs are local and may contain source names and network addresses.
 

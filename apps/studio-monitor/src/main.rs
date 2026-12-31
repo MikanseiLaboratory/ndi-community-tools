@@ -13,8 +13,8 @@ use egui::{Color32, Key, Modifiers, PointerButton, Rect, Sense, TextureHandle, T
 use nct_core::{Language, LaunchOverrides, ThemePreference, init_logging, tr};
 use nct_media::{
     AdaptiveQuality, AudioBlock, AudioSampleFormat, ColorInfo, ConnectionState, DiscoveryEvent,
-    DiscoveryService, KvmEvent, MonitorSession, PeerInfo, Quality, SessionEvent, SessionStats,
-    Source, TallyState,
+    DiscoveryService, KvmEvent, MonitorSession, PeerInfo, Quality, ReceptionRates, SessionEvent,
+    SessionStats, Source, TallyState, measure_reception_rates,
 };
 use nct_ui::tally_lamps;
 
@@ -83,6 +83,9 @@ struct MonitorApp {
     last_metadata: Option<String>,
     audio_peak_l: f32,
     audio_peak_r: f32,
+    rates_previous: SessionStats,
+    rates_at: Instant,
+    reception_rates: ReceptionRates,
 }
 
 fn audio_peaks(block: &AudioBlock) -> (f32, f32) {
@@ -148,6 +151,9 @@ impl MonitorApp {
             last_metadata: None,
             audio_peak_l: 0.0,
             audio_peak_r: 0.0,
+            rates_previous: SessionStats::default(),
+            rates_at: Instant::now(),
+            reception_rates: ReceptionRates::default(),
         }
     }
 
@@ -171,6 +177,9 @@ impl MonitorApp {
         self.last_metadata = None;
         self.audio_peak_l = 0.0;
         self.audio_peak_r = 0.0;
+        self.rates_previous = SessionStats::default();
+        self.rates_at = Instant::now();
+        self.reception_rates = ReceptionRates::default();
         self.remote_control = false;
         self.frames_window = 0;
         self.frame_total = 0;
@@ -197,6 +206,9 @@ impl MonitorApp {
         self.last_metadata = None;
         self.audio_peak_l = 0.0;
         self.audio_peak_r = 0.0;
+        self.rates_previous = SessionStats::default();
+        self.rates_at = Instant::now();
+        self.reception_rates = ReceptionRates::default();
     }
 
     fn release_remote(&mut self) {
@@ -292,6 +304,12 @@ impl MonitorApp {
                 / self.fps_window_start.elapsed().as_secs_f32().max(0.001);
             self.frames_window = 0;
             self.fps_window_start = Instant::now();
+        }
+        if self.session.is_some() && self.rates_at.elapsed() >= Duration::from_secs(1) {
+            self.reception_rates =
+                measure_reception_rates(&self.rates_previous, &self.stats, self.rates_at.elapsed());
+            self.rates_previous = self.stats;
+            self.rates_at = Instant::now();
         }
         self.maybe_auto_quality();
     }
@@ -791,27 +809,69 @@ impl eframe::App for MonitorApp {
                     ));
                     ui.label(format!(
                         "{} {:.2} Mbps",
-                        tr(self.language, "Bitrate", "ビットレート"),
-                        self.stats.video.bitrate_bps.unwrap_or(0) as f64 / 1_000_000.0
+                        tr(self.language, "Receive bitrate", "受信ビットレート"),
+                        self.reception_rates
+                            .bitrate_bps
+                            .or(self.stats.video.bitrate_bps)
+                            .unwrap_or(0) as f64
+                            / 1_000_000.0
                     ));
                     ui.label(format!(
                         "{} {}",
-                        tr(self.language, "Dropped by transport", "転送による破棄"),
+                        tr(self.language, "Dropped by receiver", "受信側で破棄"),
                         self.stats.video.dropped + self.stats.audio.dropped
                     ));
+                    match self.reception_rates.drop_rate_percent {
+                        Some(rate) => {
+                            ui.label(format!(
+                                "{} {:.2}%",
+                                tr(self.language, "Drop rate (last interval)", "ドロップ率（直近）"),
+                                rate
+                            ))
+                            .on_hover_text(tr(
+                                self.language,
+                                "Drops counted by avconduit and the preview channel as a share of attempted frames. This includes slow-consumer and decoder-refused frames, not only network loss.",
+                                "avconduit とプレビュー経路が数えた破棄を作試行フレーム数で割った値です。ネットワーク損失だけでなく、消費側の遅れやデコーダー拒否も含みます。",
+                            ));
+                        }
+                        None => {
+                            ui.label(format!(
+                                "{} —",
+                                tr(self.language, "Drop rate (last interval)", "ドロップ率（直近）")
+                            ));
+                        }
+                    }
                     ui.label(format!(
                         "{} {}",
                         tr(self.language, "Preview skipped", "プレビュー省略"),
                         self.stats.preview_dropped
                     ));
+                    ui.label(match self.stats.max_video_gap_ms {
+                        Some(gap) => format!(
+                            "{} {gap} ms",
+                            tr(self.language, "Max frame gap", "最大フレーム間隔")
+                        ),
+                        None => format!(
+                            "{} —",
+                            tr(self.language, "Max frame gap", "最大フレーム間隔")
+                        ),
+                    });
                     ui.label(format!(
                         "{} {}",
                         tr(self.language, "Reconnects", "再接続回数"),
                         self.stats.reconnects
                     ));
-                    if let Some(latency) = self.stats.video.latency_ms {
-                        ui.label(format!("{} {} ms", tr(self.language, "Transport latency", "転送遅延"), latency));
-                    }
+                    ui.label(match self.stats.video.latency_ms {
+                        Some(latency) => format!(
+                            "{} {latency} ms",
+                            tr(self.language, "Transport latency", "転送遅延")
+                        ),
+                        None => format!(
+                            "{} — {}",
+                            tr(self.language, "Transport latency", "転送遅延"),
+                            tr(self.language, "not reported", "未報告")
+                        ),
+                    });
                     ui.separator();
                     egui::CollapsingHeader::new(tr(
                         self.language,
@@ -912,6 +972,16 @@ impl eframe::App for MonitorApp {
                                 );
                             }
                         }
+                        ui.add_space(4.0);
+                        ui.label(
+                            egui::RichText::new(tr(
+                                self.language,
+                                "Wire packet-loss counters are not exposed by this transport. Drop rate and frame gap are measured by this application.",
+                                "このトランスポートはワイヤ上のパケットロス数を公開していません。ドロップ率とフレーム間隔はこのアプリで実測しています。",
+                            ))
+                            .small()
+                            .weak(),
+                        );
                     });
                     ui.add_space(12.0);
                 });

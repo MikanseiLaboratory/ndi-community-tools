@@ -296,6 +296,57 @@ pub struct SessionStats {
     pub audio: StreamCounters,
     pub reconnects: u64,
     pub preview_dropped: u64,
+    /// Longest gap between two video frames in the most recent stats interval.
+    pub max_video_gap_ms: Option<u64>,
+}
+
+/// Rates derived from two cumulative [`SessionStats`] samples.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct ReceptionRates {
+    /// Payload bitrate over the measured interval, from video and audio bytes.
+    pub bitrate_bps: Option<u64>,
+    /// Dropped video/audio/preview frames as a percentage of attempted frames.
+    pub drop_rate_percent: Option<f32>,
+    /// Duration between the two samples.
+    pub interval_ms: u64,
+}
+
+/// Compute interval rates from cumulative counters.
+///
+/// avconduit's `dropped` counter covers receiver-side losses (a slow consumer
+/// or a frame the decoder refused); it is not a packet-loss counter. The rate
+/// therefore describes drops observed by this application, not wire loss.
+pub fn measure_reception_rates(
+    previous: &SessionStats,
+    current: &SessionStats,
+    elapsed: Duration,
+) -> ReceptionRates {
+    let seconds = elapsed.as_secs_f64();
+    if seconds <= 0.0 {
+        return ReceptionRates::default();
+    }
+    let bytes_now = current.video.bytes.saturating_add(current.audio.bytes);
+    let bytes_before = previous.video.bytes.saturating_add(previous.audio.bytes);
+    let bytes_delta = bytes_now.saturating_sub(bytes_before);
+    let dropped_now = current
+        .video
+        .dropped
+        .saturating_add(current.audio.dropped)
+        .saturating_add(current.preview_dropped);
+    let dropped_before = previous
+        .video
+        .dropped
+        .saturating_add(previous.audio.dropped)
+        .saturating_add(previous.preview_dropped);
+    let dropped_delta = dropped_now.saturating_sub(dropped_before);
+    let frames_delta = current.video.frames.saturating_sub(previous.video.frames);
+    let attempted = frames_delta.saturating_add(dropped_delta);
+    ReceptionRates {
+        bitrate_bps: Some((bytes_delta as f64 / seconds) as u64),
+        drop_rate_percent: (attempted > 0)
+            .then_some(dropped_delta as f32 / attempted as f32 * 100.0),
+        interval_ms: elapsed.as_millis() as u64,
+    }
 }
 
 /// What the source says about this receiver.
@@ -684,6 +735,10 @@ fn monitor_worker(
     let mut last_stats = Instant::now();
     let mut last_poll = Instant::now();
     let mut preview_dropped = 0u64;
+    let mut observed_reconnects = 0u64;
+    let mut was_reconnecting = false;
+    let mut last_video_at: Option<Instant> = None;
+    let mut max_video_gap_ms: Option<u64> = None;
     loop {
         let mut stop = false;
         while let Ok(command) = commands.try_recv() {
@@ -734,6 +789,13 @@ fn monitor_worker(
         match receiver.recv(Duration::from_millis(30)) {
             Some(Event::Video(frame)) => match normalize_video(&frame) {
                 Ok(frame) => {
+                    let now = Instant::now();
+                    if let Some(previous) = last_video_at {
+                        let gap = now.duration_since(previous).as_millis() as u64;
+                        max_video_gap_ms =
+                            Some(max_video_gap_ms.map_or(gap, |longest| longest.max(gap)));
+                    }
+                    last_video_at = Some(now);
                     if !try_send_event(&events, SessionEvent::Video(frame)) {
                         preview_dropped += 1;
                     }
@@ -754,6 +816,12 @@ fn monitor_worker(
             },
             Some(Event::State(state)) => {
                 let mapped = map_state(state);
+                if matches!(mapped, ConnectionState::Reconnecting { .. }) {
+                    was_reconnecting = true;
+                } else if matches!(mapped, ConnectionState::Connected) && was_reconnecting {
+                    observed_reconnects = observed_reconnects.saturating_add(1);
+                    was_reconnecting = false;
+                }
                 send_event(&events, SessionEvent::State(mapped));
                 if matches!(mapped, ConnectionState::Connected)
                     && let Some((program, preview)) = desired_tally
@@ -801,10 +869,12 @@ fn monitor_worker(
                 SessionEvent::Stats(SessionStats {
                     video: counters(stats.video),
                     audio: counters(stats.audio),
-                    reconnects: stats.reconnects,
+                    reconnects: stats.reconnects.max(observed_reconnects),
                     preview_dropped,
+                    max_video_gap_ms,
                 }),
             );
+            max_video_gap_ms = None;
         }
     }
     receiver.close();
@@ -905,6 +975,7 @@ impl MediaSender {
             audio: counters(stats.audio),
             reconnects: stats.reconnects,
             preview_dropped: 0,
+            max_video_gap_ms: None,
         }
     }
 
@@ -1137,5 +1208,44 @@ mod tests {
         assert_eq!(declared.matrix, "bt_2020");
         assert_eq!(declared.range, "limited");
         assert_eq!(frame.bit_depth, Some(10));
+    }
+
+    #[test]
+    fn reception_rates_use_interval_deltas() {
+        let previous = SessionStats {
+            video: StreamCounters {
+                frames: 100,
+                bytes: 1_000_000,
+                dropped: 2,
+                ..StreamCounters::default()
+            },
+            audio: StreamCounters {
+                frames: 50,
+                bytes: 200_000,
+                ..StreamCounters::default()
+            },
+            preview_dropped: 3,
+            ..SessionStats::default()
+        };
+        let current = SessionStats {
+            video: StreamCounters {
+                frames: 200,
+                bytes: 2_000_000,
+                dropped: 5,
+                ..StreamCounters::default()
+            },
+            audio: StreamCounters {
+                frames: 100,
+                bytes: 400_000,
+                ..StreamCounters::default()
+            },
+            preview_dropped: 8,
+            ..SessionStats::default()
+        };
+        let rates = measure_reception_rates(&previous, &current, Duration::from_secs(1));
+        assert_eq!(rates.bitrate_bps, Some(1_200_000));
+        let drop_rate = rates.drop_rate_percent.expect("drop rate");
+        assert!((drop_rate - (8.0 / 108.0 * 100.0)).abs() < 1e-3);
+        assert_eq!(rates.interval_ms, 1000);
     }
 }
