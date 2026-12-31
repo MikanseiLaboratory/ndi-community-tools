@@ -220,6 +220,8 @@ fn run_sender(config: RunConfig, stop: Arc<AtomicBool>, runtime: Arc<Mutex<Runti
             width: config.width,
             height: config.height,
             data: frame,
+            color: None,
+            bit_depth: None,
         };
         let _ = sender.send_video(&video);
         if config.tone_enabled {

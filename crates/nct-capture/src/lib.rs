@@ -238,6 +238,8 @@ mod imp {
             width: out_width,
             height: out_height,
             data: out.into(),
+            color: None,
+            bit_depth: None,
         })
     }
 

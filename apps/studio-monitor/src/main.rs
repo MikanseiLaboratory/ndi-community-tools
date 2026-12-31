@@ -12,8 +12,9 @@ use eframe::egui;
 use egui::{Color32, Key, Modifiers, PointerButton, Rect, Sense, TextureHandle, TextureOptions};
 use nct_core::{Language, LaunchOverrides, ThemePreference, init_logging, tr};
 use nct_media::{
-    ConnectionState, DiscoveryEvent, DiscoveryService, KvmEvent, MonitorSession, PeerInfo, Quality,
-    SessionEvent, SessionStats, Source, TallyState,
+    AdaptiveQuality, AudioBlock, AudioSampleFormat, ColorInfo, ConnectionState, DiscoveryEvent,
+    DiscoveryService, KvmEvent, MonitorSession, PeerInfo, Quality, SessionEvent, SessionStats,
+    Source, TallyState,
 };
 use nct_ui::tally_lamps;
 
@@ -59,6 +60,9 @@ struct MonitorApp {
     tally_unsupported: Option<String>,
     error: Option<String>,
     quality: Quality,
+    adaptive_quality: AdaptiveQuality,
+    auto_last_dropped: u64,
+    auto_last_tick: Instant,
     clean_feed: bool,
     audio: Option<AudioPlayer>,
     audio_devices: Vec<String>,
@@ -73,6 +77,30 @@ struct MonitorApp {
     fps_window_start: Instant,
     fps_display: f32,
     frame_total: u64,
+    video_color: Option<ColorInfo>,
+    video_bit_depth: Option<u8>,
+    audio_format: Option<(u32, u16, AudioSampleFormat)>,
+    last_metadata: Option<String>,
+    audio_peak_l: f32,
+    audio_peak_r: f32,
+}
+
+fn audio_peaks(block: &AudioBlock) -> (f32, f32) {
+    let channels = block.channels.max(1) as usize;
+    let mut left = 0.0_f32;
+    let mut right = 0.0_f32;
+    for (index, sample) in block.samples.iter().enumerate() {
+        let peak = sample.abs();
+        match index % channels {
+            0 => left = left.max(peak),
+            1 => right = right.max(peak),
+            _ => {}
+        }
+    }
+    if channels == 1 {
+        right = left;
+    }
+    (left.clamp(0.0, 1.0), right.clamp(0.0, 1.0))
 }
 
 impl MonitorApp {
@@ -97,6 +125,9 @@ impl MonitorApp {
             tally_unsupported: None,
             error: None,
             quality: Quality::Full,
+            adaptive_quality: AdaptiveQuality::default(),
+            auto_last_dropped: 0,
+            auto_last_tick: Instant::now(),
             clean_feed: false,
             audio,
             audio_devices,
@@ -111,6 +142,12 @@ impl MonitorApp {
             fps_window_start: Instant::now(),
             fps_display: 0.0,
             frame_total: 0,
+            video_color: None,
+            video_bit_depth: None,
+            audio_format: None,
+            last_metadata: None,
+            audio_peak_l: 0.0,
+            audio_peak_r: 0.0,
         }
     }
 
@@ -125,6 +162,15 @@ impl MonitorApp {
         self.tally_unsupported = None;
         self.error = None;
         self.stats = SessionStats::default();
+        self.adaptive_quality = AdaptiveQuality::default();
+        self.auto_last_dropped = 0;
+        self.auto_last_tick = Instant::now();
+        self.video_color = None;
+        self.video_bit_depth = None;
+        self.audio_format = None;
+        self.last_metadata = None;
+        self.audio_peak_l = 0.0;
+        self.audio_peak_r = 0.0;
         self.remote_control = false;
         self.frames_window = 0;
         self.frame_total = 0;
@@ -146,6 +192,11 @@ impl MonitorApp {
         self.video_size = None;
         self.video_texture = None;
         self.remote_control = false;
+        self.adaptive_quality = AdaptiveQuality::default();
+        self.audio_format = None;
+        self.last_metadata = None;
+        self.audio_peak_l = 0.0;
+        self.audio_peak_r = 0.0;
     }
 
     fn release_remote(&mut self) {
@@ -181,6 +232,8 @@ impl MonitorApp {
                     self.state = Some(state);
                 }
                 SessionEvent::Video(frame) => {
+                    self.video_color = frame.color.clone();
+                    self.video_bit_depth = frame.bit_depth;
                     let image = egui::ColorImage::from_rgba_unmultiplied(
                         [frame.width as usize, frame.height as usize],
                         &frame.data,
@@ -203,6 +256,10 @@ impl MonitorApp {
                     self.frames_window += 1;
                 }
                 SessionEvent::Audio(block) => {
+                    self.audio_format = Some((block.rate, block.channels, block.source_format));
+                    let (left, right) = audio_peaks(&block);
+                    self.audio_peak_l = self.audio_peak_l.max(left);
+                    self.audio_peak_r = self.audio_peak_r.max(right);
                     if self.audio_enabled
                         && let Some(player) = &self.audio
                     {
@@ -220,6 +277,7 @@ impl MonitorApp {
                 SessionEvent::TallyUnsupported(message) => {
                     self.tally_unsupported = Some(message);
                 }
+                SessionEvent::Metadata(text) => self.last_metadata = Some(text),
                 SessionEvent::Stats(stats) => self.stats = stats,
                 SessionEvent::Error(error) => self.error = Some(error),
                 SessionEvent::Ended => ended = true,
@@ -234,6 +292,31 @@ impl MonitorApp {
                 / self.fps_window_start.elapsed().as_secs_f32().max(0.001);
             self.frames_window = 0;
             self.fps_window_start = Instant::now();
+        }
+        self.maybe_auto_quality();
+    }
+
+    fn maybe_auto_quality(&mut self) {
+        if !self.adaptive_quality.enabled()
+            || !matches!(self.state, Some(ConnectionState::Connected))
+            || self.auto_last_tick.elapsed() < Duration::from_secs(1)
+        {
+            return;
+        }
+        let dropped_now = self
+            .stats
+            .video
+            .dropped
+            .saturating_add(self.stats.audio.dropped)
+            .saturating_add(self.stats.preview_dropped);
+        let dropped_in_interval = dropped_now.saturating_sub(self.auto_last_dropped);
+        self.auto_last_dropped = dropped_now;
+        self.auto_last_tick = Instant::now();
+        if let Some(quality) = self.adaptive_quality.observe(dropped_in_interval) {
+            self.quality = quality;
+            if let Some(session) = &self.session {
+                session.request_quality(quality);
+            }
         }
     }
 
@@ -411,6 +494,8 @@ impl eframe::App for MonitorApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         ctx.request_repaint_after(Duration::from_millis(16));
+        self.audio_peak_l *= 0.92;
+        self.audio_peak_r *= 0.92;
         self.drain_events(&ctx);
         self.apply_audio_controls();
 
@@ -437,6 +522,8 @@ impl eframe::App for MonitorApp {
         let mut new_audio_device: Option<usize> = None;
         let mut new_remote_control = self.remote_control;
         let mut new_clean = self.clean_feed;
+        let mut auto_quality_enabled = self.adaptive_quality.enabled();
+        let mut auto_quality_changed = false;
 
         egui::Panel::top("header").show(ui, |ui| {
             ui.add_space(8.0);
@@ -512,6 +599,20 @@ impl eframe::App for MonitorApp {
                                 request_quality = Some(Quality::Reduced);
                             }
                         });
+                    if ui
+                        .checkbox(
+                            &mut auto_quality_enabled,
+                            tr(self.language, "Auto quality", "自動画質"),
+                        )
+                        .on_hover_text(tr(
+                            self.language,
+                            "Start at full quality and request the reduced stream after repeated frame drops, then return to full after ten clean seconds. A manual quality choice turns this off.",
+                            "フル画質から開始し、フレーム破棄が続くと低画質へ切り替え、10秒間安定するとフル画質へ戻します。手動で画質を選ぶと解除されます。",
+                        ))
+                        .changed()
+                    {
+                        auto_quality_changed = true;
+                    }
                 });
             });
             ui.add_space(6.0);
@@ -632,6 +733,20 @@ impl eframe::App for MonitorApp {
                             }
                         }
                     }
+                    ui.horizontal(|ui| {
+                        ui.label("L");
+                        ui.add(
+                            egui::ProgressBar::new(self.audio_peak_l.clamp(0.0, 1.0))
+                                .desired_width(150.0),
+                        );
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("R");
+                        ui.add(
+                            egui::ProgressBar::new(self.audio_peak_r.clamp(0.0, 1.0))
+                                .desired_width(150.0),
+                        );
+                    });
                     ui.separator();
                     ui.label(egui::RichText::new(tr(self.language, "REMOTE CONTROL", "リモート操作")).small().strong());
                     if self.peer.kvm {
@@ -697,6 +812,107 @@ impl eframe::App for MonitorApp {
                     if let Some(latency) = self.stats.video.latency_ms {
                         ui.label(format!("{} {} ms", tr(self.language, "Transport latency", "転送遅延"), latency));
                     }
+                    ui.separator();
+                    egui::CollapsingHeader::new(tr(
+                        self.language,
+                        "ADVANCED DIAGNOSTICS",
+                        "高度な診断",
+                    ))
+                    .default_open(false)
+                    .show(ui, |ui| {
+                        let quality = match self.quality {
+                            Quality::Full => tr(self.language, "Full", "フル"),
+                            Quality::Reduced => tr(self.language, "Reduced", "低画質"),
+                        };
+                        let mode = if self.adaptive_quality.enabled() {
+                            tr(self.language, "automatic", "自動")
+                        } else {
+                            tr(self.language, "manual", "手動")
+                        };
+                        ui.label(format!(
+                            "{}: {quality} ({mode})",
+                            tr(self.language, "Quality", "画質")
+                        ));
+                        match &self.video_color {
+                            Some(color) => {
+                                ui.label(format!(
+                                    "{}: {} / {} / {} / {}",
+                                    tr(self.language, "Colour", "色"),
+                                    color.primaries,
+                                    color.transfer,
+                                    color.matrix,
+                                    color.range
+                                ));
+                            }
+                            None => {
+                                ui.label(tr(
+                                    self.language,
+                                    "Colour: not declared by source",
+                                    "色: ソースから宣言なし",
+                                ));
+                            }
+                        }
+                        ui.label(match self.video_bit_depth {
+                            Some(depth) => format!(
+                                "{}: {depth}-bit {}",
+                                tr(self.language, "Declared depth", "宣言ビット深度"),
+                                tr(self.language, "(payload 8-bit)", "（映像は8ビット）")
+                            ),
+                            None => format!(
+                                "{}: {}",
+                                tr(self.language, "Declared depth", "宣言ビット深度"),
+                                tr(self.language, "not declared", "未宣言")
+                            ),
+                        });
+                        if let Some((rate, channels, format)) = self.audio_format {
+                            ui.label(format!(
+                                "{}: {rate} Hz · {channels} ch · {}",
+                                tr(self.language, "Source audio", "音声入力"),
+                                format.label()
+                            ));
+                        }
+                        if let Some(metadata) = &self.last_metadata {
+                            ui.label(
+                                egui::RichText::new(tr(
+                                    self.language,
+                                    "Source metadata (opaque, display only)",
+                                    "ソースメタデータ（表示のみ）",
+                                ))
+                                .small()
+                                .strong(),
+                            );
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(metadata).monospace().small(),
+                                )
+                                .wrap(),
+                            );
+                        }
+                        if self.peer.capabilities.is_empty() {
+                            ui.label(tr(
+                                self.language,
+                                "Capabilities: not reported",
+                                "ケーパビリティ: 未報告",
+                            ));
+                        } else {
+                            ui.label(
+                                egui::RichText::new(tr(
+                                    self.language,
+                                    "Reported capabilities",
+                                    "報告されたケーパビリティ",
+                                ))
+                                .small()
+                                .strong(),
+                            );
+                            for (key, value) in &self.peer.capabilities {
+                                ui.label(
+                                    egui::RichText::new(format!("{key} = {value}"))
+                                        .monospace()
+                                        .small(),
+                                );
+                            }
+                        }
+                    });
                     ui.add_space(12.0);
                 });
             });
@@ -732,10 +948,28 @@ impl eframe::App for MonitorApp {
         if disconnect {
             self.disconnect();
         }
-        if let Some(quality) = request_quality
-            && let Some(session) = &self.session
-        {
-            session.request_quality(quality);
+        if auto_quality_changed {
+            if auto_quality_enabled {
+                self.adaptive_quality.set_enabled(true);
+                self.quality = Quality::Full;
+                self.auto_last_dropped = self
+                    .stats
+                    .video
+                    .dropped
+                    .saturating_add(self.stats.audio.dropped)
+                    .saturating_add(self.stats.preview_dropped);
+                self.auto_last_tick = Instant::now();
+                if let Some(session) = &self.session {
+                    session.request_quality(Quality::Full);
+                }
+            } else {
+                self.adaptive_quality.set_enabled(false);
+            }
+        } else if let Some(quality) = request_quality {
+            self.adaptive_quality.note_manual_quality(quality);
+            if let Some(session) = &self.session {
+                session.request_quality(quality);
+            }
         }
         if tally_changed && let Some(session) = &self.session {
             session.set_tally(self.local_tally.program, self.local_tally.preview);
@@ -750,5 +984,33 @@ impl eframe::App for MonitorApp {
             }
         }
         let _ = self.theme;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn block(channels: u16, samples: &[f32]) -> AudioBlock {
+        AudioBlock {
+            rate: 48_000,
+            channels,
+            samples: samples.into(),
+            source_format: AudioSampleFormat::F32,
+        }
+    }
+
+    #[test]
+    fn stereo_peak_meters_use_their_own_channels() {
+        let (left, right) = audio_peaks(&block(2, &[0.8, -0.2, -0.5, 0.1]));
+        assert!((left - 0.8).abs() < 1e-6);
+        assert!((right - 0.2).abs() < 1e-6);
+    }
+
+    #[test]
+    fn mono_peak_is_shown_on_both_meters_and_clamped() {
+        let (left, right) = audio_peaks(&block(1, &[0.3, -0.6, 1.5]));
+        assert!((left - 1.0).abs() < 1e-6);
+        assert_eq!(left, right);
     }
 }
