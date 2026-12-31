@@ -8,7 +8,7 @@ This is an independent community project. It is not affiliated with, sponsored b
 
 | Tool | What it does | Platforms |
 |---|---|---|
-| Studio Monitor | Discover sources, watch video, play audio, use a clean feed, request full/reduced quality, signal and display standard program/preview tally, and control a KVM-capable source. | Windows, macOS, Linux |
+| Studio Monitor | Discover sources, watch video, play audio with L/R peak meters, use a clean feed, request full/reduced quality or opt into adaptive quality, inspect source declarations and capabilities, signal and display standard program/preview tally, and control a KVM-capable source. | Windows, macOS, Linux |
 | Test Patterns | Publish color bars, grid, gray ramp, a moving box, and a reference tone. Shows the aggregate tally reported to the sender. | Windows, macOS, Linux |
 | Access Manager | Read-only viewer for the official NDI configuration. Shows warnings and never writes vendor settings. | Windows, macOS, Linux |
 | Screen Capture | Publish a monitor, window, or cropped region using Windows Graphics Capture. Optionally accepts KVM input for a full monitor. | Windows only |
@@ -70,7 +70,9 @@ The native tools use egui/eframe with wgpu. The launcher is Tauri 2 with a stric
 
 ## Diagnostics and privacy
 
-Studio Monitor shows read-only counters: frame rate, bitrate, backpressure/drops, preview frames skipped by the bounded channel, reconnect count, and transport latency when available. There are no user-tuned performance presets and no NCT-specific NDI configuration. No telemetry is sent. Logs are local and may contain source names and network addresses.
+Studio Monitor shows read-only counters: frame rate, bitrate, backpressure/drops, preview frames skipped by the bounded channel, reconnect count, and transport latency when available. Its advanced diagnostics also show declared colour primaries/transfer/matrix/range, declared bit depth, the received audio format, opaque source metadata when supplied, and the capabilities reported by the source. These are display-only: the reconstructed picture is still 8-bit.
+
+**Auto quality** is an opt-in, per-session control. It starts at full quality, requests the reduced stream after two consecutive intervals with dropped frames, and returns to full after ten clean intervals. A manual quality choice turns it off. It is not persisted as an NDI configuration and does not modify vendor settings. No telemetry is sent. Logs are local and may contain source names and network addresses.
 
 ## CI and releases
 
