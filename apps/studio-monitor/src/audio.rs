@@ -3,7 +3,7 @@
 
 use std::collections::VecDeque;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::thread;
 use std::time::Duration;
@@ -29,7 +29,6 @@ struct Shared {
     ring: Mutex<VecDeque<f32>>,
     geometry: Mutex<Geometry>,
     volume: AtomicU32,
-    muted: AtomicBool,
     status: Mutex<AudioStatus>,
 }
 
@@ -70,7 +69,6 @@ impl AudioPlayer {
                 channels: 2,
             }),
             volume: AtomicU32::new(100),
-            muted: AtomicBool::new(false),
             status: Mutex::new(AudioStatus::Starting),
         });
         let (tx, rx) = mpsc::channel();
@@ -94,10 +92,6 @@ impl AudioPlayer {
         self.shared
             .volume
             .store(percent.min(100) as u32, Ordering::Relaxed);
-    }
-
-    pub fn set_muted(&self, muted: bool) {
-        self.shared.muted.store(muted, Ordering::Relaxed);
     }
 
     pub fn push(&self, block: &AudioBlock) {
@@ -206,11 +200,10 @@ where
             *config,
             move |data: &mut [T], _| {
                 let volume = shared.volume.load(Ordering::Relaxed) as f32 / 100.0;
-                let muted = shared.muted.load(Ordering::Relaxed);
                 if let Some(mut ring) = shared.ring.try_lock() {
                     for sample in data.iter_mut() {
                         let value = ring.pop_front().unwrap_or(0.0);
-                        *sample = T::from_sample(if muted { 0.0 } else { value * volume });
+                        *sample = T::from_sample(value * volume);
                     }
                 } else {
                     for sample in data.iter_mut() {

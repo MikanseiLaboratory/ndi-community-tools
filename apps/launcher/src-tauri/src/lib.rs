@@ -27,13 +27,12 @@ struct ToolCard {
 #[serde(rename_all = "camelCase")]
 struct Labels {
     title: String,
-    subtitle: String,
+    docs: String,
     settings: String,
     save: String,
     language: String,
     theme: String,
     version: String,
-    launch: String,
     launching: String,
     unavailable: String,
     unsupported_os: String,
@@ -42,6 +41,7 @@ struct Labels {
     theme_light: String,
     theme_dark: String,
     tagline: String,
+    cancel: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -65,13 +65,12 @@ struct SaveSettingsArgs {
 fn labels(language: Language) -> Labels {
     Labels {
         title: "NDI Community Tools".into(),
-        subtitle: tr(language, "Production utilities for NDI networks", "NDI ネットワーク向けの制作ツール").into(),
+        docs: tr(language, "Docs & Guides", "ドキュメント").into(),
         settings: tr(language, "Settings", "設定").into(),
         save: tr(language, "Save", "保存").into(),
         language: tr(language, "Language", "言語").into(),
         theme: tr(language, "Theme", "テーマ").into(),
         version: tr(language, "Version", "バージョン").into(),
-        launch: tr(language, "Launch", "起動").into(),
         launching: tr(language, "Launching…", "起動中…").into(),
         unavailable: tr(language, "Tool binary not found", "ツールの実行ファイルが見つかりません").into(),
         unsupported_os: tr(language, "Windows only in this release", "Windows のみ対応").into(),
@@ -79,6 +78,7 @@ fn labels(language: Language) -> Labels {
         theme_system: tr(language, "System", "システム").into(),
         theme_light: tr(language, "Light", "ライト").into(),
         theme_dark: tr(language, "Dark", "ダーク").into(),
+        cancel: tr(language, "Cancel", "キャンセル").into(),
         tagline: tr(
             language,
             "Independent community project. Not affiliated with or endorsed by Vizrt NDI AB. NDI is a trademark of Vizrt NDI AB.",
@@ -95,11 +95,51 @@ fn is_usable_tool_binary(path: &Path) -> bool {
     metadata.is_file() && metadata.len() > 64 * 1024
 }
 
+#[cfg(target_os = "macos")]
+fn macos_app_name(tool: ToolId) -> Option<&'static str> {
+    match tool {
+        ToolId::StudioMonitor => Some("NCT Studio Monitor"),
+        ToolId::TestPatterns => Some("NCT Test Patterns"),
+        ToolId::AccessManager => Some("NCT Access Manager"),
+        ToolId::ScreenCapture => None,
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn macos_bundle_executables(
+    resource_dir: Option<&Path>,
+    manifest_dir: &Path,
+    tool: ToolId,
+) -> Vec<PathBuf> {
+    let Some(app_name) = macos_app_name(tool) else {
+        return Vec::new();
+    };
+    let executable = format!("{app_name}.app/Contents/MacOS/{}", tool.binary_name());
+    let mut candidates = Vec::new();
+    if let Some(resource_dir) = resource_dir {
+        candidates.push(resource_dir.join("tools").join(&executable));
+    }
+    candidates.push(manifest_dir.join("binaries").join(executable));
+    candidates
+}
+
 fn resolve_tool_path(app: &tauri::AppHandle, tool: ToolId) -> Option<PathBuf> {
     let name = tool.binary_name();
     let exe = format!("{name}.exe");
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let resource_dir = app.path().resource_dir().ok();
+    // Prefer the .app bundle so macOS can attach Local Network permission to
+    // the tool's own identity. This also covers `tauri dev`, where a bare
+    // target/debug binary is present and would otherwise be found first.
+    #[cfg(target_os = "macos")]
+    if let Some(path) = macos_bundle_executables(resource_dir.as_deref(), &manifest_dir, tool)
+        .into_iter()
+        .find(|path| is_usable_tool_binary(path))
+    {
+        return Some(path);
+    }
     let mut candidates: Vec<PathBuf> = Vec::new();
-    if let Ok(resource) = app.path().resource_dir() {
+    if let Some(resource) = resource_dir.as_ref() {
         for root in [resource.clone(), resource.join("binaries")] {
             candidates.push(root.join(name));
             candidates.push(root.join(&exe));
@@ -113,7 +153,6 @@ fn resolve_tool_path(app: &tauri::AppHandle, tool: ToolId) -> Option<PathBuf> {
             candidates.push(root.join(&exe));
         }
     }
-    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     if let Some(workspace_root) = manifest_dir.ancestors().nth(3) {
         for profile in ["debug", "release"] {
             let dir = workspace_root.join("target").join(profile);
@@ -192,6 +231,13 @@ fn get_launcher_state(app: tauri::AppHandle) -> LauncherState {
     build_state(&app)
 }
 
+const DOCS_URL: &str = "https://github.com/MikanseiLaboratory/ndi-community-tools#readme";
+
+#[tauri::command]
+fn open_docs() -> Result<(), String> {
+    open::that(DOCS_URL).map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 fn save_settings(app: tauri::AppHandle, args: SaveSettingsArgs) -> Result<LauncherState, String> {
     let language = args
@@ -209,6 +255,39 @@ fn save_settings(app: tauri::AppHandle, args: SaveSettingsArgs) -> Result<Launch
     Ok(build_state(&app))
 }
 
+#[cfg(target_os = "macos")]
+fn open_macos_app(app: &Path, overrides: &LaunchOverrides) -> std::io::Result<()> {
+    let mut command = Command::new("open");
+    command
+        .arg("-n")
+        .arg("-a")
+        .arg(app)
+        .arg("--env")
+        .arg(format!(
+            "{}={}",
+            nct_core::env::LANGUAGE,
+            overrides.language.as_str()
+        ))
+        .arg("--env")
+        .arg(format!(
+            "{}={}",
+            nct_core::env::THEME,
+            overrides.theme.as_str()
+        ))
+        .arg("--env")
+        .arg(format!(
+            "{}={}",
+            nct_core::env::SUITE_VERSION,
+            overrides.suite_version
+        ))
+        .arg("--args")
+        .arg("--language")
+        .arg(overrides.language.as_str())
+        .arg("--theme")
+        .arg(overrides.theme.as_str());
+    command.spawn().map(|_| ())
+}
+
 #[tauri::command]
 fn launch_tool(app: tauri::AppHandle, tool_id: String) -> Result<(), String> {
     let id = tool_id
@@ -224,6 +303,14 @@ fn launch_tool(app: tauri::AppHandle, tool_id: String) -> Result<(), String> {
         theme: config.theme,
         suite_version: SUITE_VERSION.to_string(),
     };
+    #[cfg(target_os = "macos")]
+    if let Some(app) = path
+        .ancestors()
+        .find(|candidate| candidate.extension().and_then(|value| value.to_str()) == Some("app"))
+    {
+        return open_macos_app(app, &overrides)
+            .map_err(|error| format!("failed to launch {}: {error}", path.display()));
+    }
     let mut command = Command::new(&path);
     overrides.apply_to_command(&mut command);
     command
@@ -238,9 +325,38 @@ pub fn run() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             get_launcher_state,
+            open_docs,
             save_settings,
             launch_tool
         ])
         .run(tauri::generate_context!())
         .expect("failed to run NDI Community Tools launcher");
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn macos_bundle_declares_local_network_usage() {
+        let plist = include_str!("../Info.plist");
+        assert!(plist.contains("NSLocalNetworkUsageDescription"));
+        assert!(plist.contains("NSBonjourServices"));
+        assert!(plist.contains("_ndi._tcp"));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_bundle_candidates_prefer_packaged_tools() {
+        use super::*;
+
+        let resource = Path::new("/Applications/NDI Community Tools.app/Contents/Resources");
+        let manifest = Path::new("/repo/apps/launcher/src-tauri");
+        let candidates = macos_bundle_executables(Some(resource), manifest, ToolId::StudioMonitor);
+        assert_eq!(
+            candidates,
+            vec![
+                resource.join("tools/NCT Studio Monitor.app/Contents/MacOS/nct-studio-monitor"),
+                manifest.join("binaries/NCT Studio Monitor.app/Contents/MacOS/nct-studio-monitor"),
+            ]
+        );
+    }
 }

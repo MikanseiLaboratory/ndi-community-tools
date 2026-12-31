@@ -6,18 +6,12 @@
 
 use std::time::SystemTime;
 
-use eframe::egui::{self, Color32, RichText};
+use eframe::egui::{self, RichText};
 use nct_core::{Language, tr};
 use serde_json::Value;
 
 use crate::policy::{PolicySnapshot, PolicyValue, read_policy_snapshot};
 use crate::settings::{ConfigSnapshot, LoadError, load_config};
-
-const WARNING_BG: Color32 = Color32::from_rgb(140, 54, 16);
-const WARNING_TEXT: Color32 = Color32::WHITE;
-const ERROR_BG: Color32 = Color32::from_rgb(70, 22, 22);
-const ERROR_COLOR: Color32 = Color32::from_rgb(220, 82, 82);
-const CAUTION_BG: Color32 = Color32::from_rgb(176, 84, 10);
 
 /// The mandatory warning banner text, English.
 const WARNING_EN: &str = "This screen is a read-only viewer for native NDI settings. Changes made in the official Access Manager affect every application that uses native NDI. This app does not change anything. Native apps read their configuration at startup, so they must be restarted after a change.";
@@ -248,24 +242,24 @@ impl eframe::App for AccessManagerApp {
 impl AccessManagerApp {
     /// Always-visible warning banner, pinned above the tabs and never scrolled.
     fn show_warning_banner(&self, ui: &mut egui::Ui) {
+        let p = nct_ui::palette(ui.ctx());
         let frame = egui::Frame::new()
-            .fill(WARNING_BG)
+            .fill(p.notice_warning_bg)
             .inner_margin(egui::Margin::symmetric(16, 10));
         egui::Panel::top("nct_access_warning_banner")
             .frame(frame)
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("⚠").size(20.0).strong().color(WARNING_TEXT));
                     ui.label(
                         RichText::new(tr(
                             self.language,
-                            "READ-ONLY VIEWER — NOT THE OFFICIAL ACCESS MANAGER",
+                            "READ-ONLY VIEWER: NOT THE OFFICIAL ACCESS MANAGER",
                             "読み取り専用ビューアー（公式 Access Manager ではありません）",
                         ))
                         .size(16.0)
                         .strong()
-                        .color(WARNING_TEXT),
+                        .color(p.notice_warning_text),
                     );
                 });
                 ui.add_space(2.0);
@@ -273,7 +267,7 @@ impl AccessManagerApp {
                     egui::Label::new(
                         RichText::new(tr(self.language, WARNING_EN, WARNING_JA))
                             .size(15.0)
-                            .color(WARNING_TEXT),
+                            .color(p.notice_warning_text),
                     )
                     .wrap(),
                 );
@@ -282,6 +276,7 @@ impl AccessManagerApp {
 
     fn show_header(&mut self, ui: &mut egui::Ui) {
         let mut reload = false;
+        let p = nct_ui::palette(ui.ctx());
         egui::Panel::top("nct_access_header").show(ui, |ui| {
             ui.add_space(6.0);
             ui.horizontal_wrapped(|ui| {
@@ -320,7 +315,7 @@ impl AccessManagerApp {
                                 "設定ファイル: エラー",
                             ))
                             .strong()
-                            .color(ERROR_COLOR),
+                            .color(p.danger),
                         );
                     }
                 }
@@ -589,23 +584,25 @@ fn value_text(value: &Value, language: Language) -> String {
 }
 
 fn caution_badge(ui: &mut egui::Ui, language: Language, caution: Caution) {
+    let p = nct_ui::palette(ui.ctx());
     egui::Frame::new()
-        .fill(CAUTION_BG)
+        .fill(p.notice_caution_bg)
         .inner_margin(egui::Margin::symmetric(6, 1))
         .corner_radius(egui::CornerRadius::same(4))
         .show(ui, |ui| {
             ui.label(
-                RichText::new(format!("⚠ {}", caution.label(language)))
-                    .color(Color32::WHITE)
+                RichText::new(caution.label(language))
+                    .color(p.notice_caution_text)
                     .strong()
-                    .size(12.0),
+                    .size(13.0),
             );
         });
 }
 
 fn show_load_error(ui: &mut egui::Ui, language: Language, error: &LoadError) {
+    let p = nct_ui::palette(ui.ctx());
     egui::Frame::new()
-        .fill(ERROR_BG)
+        .fill(p.notice_error_bg)
         .inner_margin(egui::Margin::same(12))
         .corner_radius(egui::CornerRadius::same(6))
         .show(ui, |ui| {
@@ -620,7 +617,7 @@ fn show_load_error(ui: &mut egui::Ui, language: Language, error: &LoadError) {
                         ))
                         .strong()
                         .size(16.0)
-                        .color(WARNING_TEXT),
+                        .color(p.notice_error_text),
                     );
                     ui.add(
                         egui::Label::new(
@@ -629,7 +626,7 @@ fn show_load_error(ui: &mut egui::Ui, language: Language, error: &LoadError) {
                                 "No configuration file was created. Checked:",
                                 "設定ファイルは作成しません。確認した場所:",
                             ))
-                            .color(WARNING_TEXT),
+                            .color(p.notice_error_text),
                         )
                         .wrap(),
                     );
@@ -638,7 +635,7 @@ fn show_load_error(ui: &mut egui::Ui, language: Language, error: &LoadError) {
                             egui::Label::new(
                                 RichText::new(path.display().to_string())
                                     .monospace()
-                                    .color(WARNING_TEXT),
+                                    .color(p.notice_error_text),
                             )
                             .selectable(true)
                             .wrap(),
@@ -651,7 +648,7 @@ fn show_load_error(ui: &mut egui::Ui, language: Language, error: &LoadError) {
                                 "To read a specific file, set NCT_NDI_CONFIG and reload.",
                                 "別のファイルを読むには NCT_NDI_CONFIG を設定して再読み込みしてください。",
                             ))
-                            .color(WARNING_TEXT),
+                            .color(p.notice_error_text),
                         )
                         .wrap(),
                     );
@@ -665,19 +662,20 @@ fn show_load_error(ui: &mut egui::Ui, language: Language, error: &LoadError) {
                         ))
                         .strong()
                         .size(16.0)
-                        .color(WARNING_TEXT),
+                        .color(p.notice_error_text),
                     );
                     ui.add(
                         egui::Label::new(
                             RichText::new(path.display().to_string())
                                 .monospace()
-                                .color(WARNING_TEXT),
+                                .color(p.notice_error_text),
                         )
                         .selectable(true)
                         .wrap(),
                     );
                     ui.add(
-                        egui::Label::new(RichText::new(message.as_str()).color(WARNING_TEXT)).wrap(),
+                        egui::Label::new(RichText::new(message.as_str()).color(p.notice_error_text))
+                            .wrap(),
                     );
                 }
                 LoadError::InvalidJson { path, message } => {
@@ -689,19 +687,20 @@ fn show_load_error(ui: &mut egui::Ui, language: Language, error: &LoadError) {
                         ))
                         .strong()
                         .size(16.0)
-                        .color(WARNING_TEXT),
+                        .color(p.notice_error_text),
                     );
                     ui.add(
                         egui::Label::new(
                             RichText::new(path.display().to_string())
                                 .monospace()
-                                .color(WARNING_TEXT),
+                                .color(p.notice_error_text),
                         )
                         .selectable(true)
                         .wrap(),
                     );
                     ui.add(
-                        egui::Label::new(RichText::new(message.as_str()).color(WARNING_TEXT)).wrap(),
+                        egui::Label::new(RichText::new(message.as_str()).color(p.notice_error_text))
+                            .wrap(),
                     );
                     ui.add(
                         egui::Label::new(
@@ -710,7 +709,7 @@ fn show_load_error(ui: &mut egui::Ui, language: Language, error: &LoadError) {
                                 "The file is unchanged: nothing was repaired, rewritten, or saved.",
                                 "ファイルは変更していません。修復や保存も行いません。",
                             ))
-                            .color(WARNING_TEXT),
+                            .color(p.notice_error_text),
                         )
                         .wrap(),
                     );
@@ -794,7 +793,7 @@ fn show_policy_section(ui: &mut egui::Ui, language: Language, policy: &PolicySna
                                 "ポリシーキーの一部を読み取れませんでした",
                             )
                         ))
-                        .color(ERROR_COLOR),
+                        .color(nct_ui::palette(ui.ctx()).danger),
                     )
                     .wrap(),
                 );
@@ -811,7 +810,7 @@ fn show_policy_section(ui: &mut egui::Ui, language: Language, policy: &PolicySna
                             "HKLM\\SOFTWARE\\NDI のポリシーを読み取れませんでした",
                         )
                     ))
-                    .color(ERROR_COLOR),
+                    .color(nct_ui::palette(ui.ctx()).danger),
                 )
                 .wrap(),
             );

@@ -1,0 +1,10 @@
+{
+  "bundle": {
+    "externalBin": [],
+    "resources": {
+      "binaries/NCT Studio Monitor.app": "tools/NCT Studio Monitor.app",
+      "binaries/NCT Test Patterns.app": "tools/NCT Test Patterns.app",
+      "binaries/NCT Access Manager.app": "tools/NCT Access Manager.app"
+    }
+  }
+}

@@ -21,8 +21,8 @@ fn main() -> eframe::Result {
 
     let title = tr(
         language,
-        "NDI Access Manager — Read-only viewer · NDI Community Tools",
-        "NDI Access Manager — 読み取り専用ビューアー · NDI Community Tools",
+        "NDI Access Manager: Read-only viewer · NDI Community Tools",
+        "NDI Access Manager: 読み取り専用ビューアー · NDI Community Tools",
     );
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()

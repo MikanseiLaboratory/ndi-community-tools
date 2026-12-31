@@ -1,4 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
+import {
+  BookOpen,
+  Box,
+  createIcons,
+  Grid3x3,
+  MonitorPlay,
+  MonitorUp,
+  Settings,
+  ShieldCheck,
+  X,
+} from "lucide";
 import "./styles.css";
 
 type ToolCard = {
@@ -14,13 +25,12 @@ type ToolCard = {
 
 type Labels = {
   title: string;
-  subtitle: string;
+  docs: string;
   settings: string;
   save: string;
   language: string;
   theme: string;
   version: string;
-  launch: string;
   launching: string;
   unavailable: string;
   unsupportedOs: string;
@@ -29,6 +39,7 @@ type Labels = {
   themeLight: string;
   themeDark: string;
   tagline: string;
+  cancel: string;
 };
 
 type LauncherState = {
@@ -39,43 +50,48 @@ type LauncherState = {
   tools: ToolCard[];
 };
 
-type Visual = { accent: string; icon: string };
-
-const VISUALS: Record<string, Visual> = {
-  "studio-monitor": {
-    accent: "#4f9dff",
-    icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8 20h8M12 16.5V20"/><path d="M7 11.5l2.7-2.7 2.4 2.4 4.9-4.9"/></svg>`,
-  },
-  "test-patterns": {
-    accent: "#f16aa8",
-    icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M8 5v14M12 5v14M16 5v14M3.5 10h17M3.5 14h17"/></svg>`,
-  },
-  "access-manager": {
-    accent: "#49c9a1",
-    icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l7 3v5c0 4.4-2.9 8.2-7 10-4.1-1.8-7-5.6-7-10V6l7-3Z"/><path d="M9 12l2.1 2.1L15.5 10"/></svg>`,
-  },
-  "screen-capture": {
-    accent: "#f0aa4b",
-    icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/><circle cx="12" cy="10.5" r="2.2"/></svg>`,
-  },
+type ToolVisual = {
+  icon: string;
+  accent: string;
 };
 
+const ICONS = {
+  BookOpen,
+  Box,
+  Grid3x3,
+  MonitorPlay,
+  MonitorUp,
+  Settings,
+  ShieldCheck,
+  X,
+};
+
+const TOOL_VISUALS: Record<string, ToolVisual> = {
+  "studio-monitor": { icon: "monitor-play", accent: "#4f9dff" },
+  "test-patterns": { icon: "grid-3x3", accent: "#f16aa8" },
+  "access-manager": { icon: "shield-check", accent: "#49c9a1" },
+  "screen-capture": { icon: "monitor-up", accent: "#f0aa4b" },
+};
+
+const FALLBACK_VISUAL: ToolVisual = { icon: "box", accent: "#8b94a5" };
+
+const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+
 let state: LauncherState | null = null;
+let saving = false;
 const launching = new Set<string>();
 let toastTimer = 0;
 
-function $(id: string): HTMLElement {
+function $<T extends HTMLElement = HTMLElement>(id: string): T {
   const element = document.getElementById(id);
   if (!element) throw new Error(`missing #${id}`);
-  return element;
+  return element as T;
 }
 
 function applyTheme(theme: string) {
-  if (theme === "system") {
-    delete document.documentElement.dataset.theme;
-  } else {
-    document.documentElement.dataset.theme = theme;
-  }
+  const effective =
+    theme === "system" ? (darkQuery.matches ? "dark" : "light") : theme;
+  document.documentElement.dataset.theme = effective;
 }
 
 function showToast(message: string) {
@@ -89,72 +105,78 @@ function showToast(message: string) {
 }
 
 function renderLabels(labels: Labels) {
-  $("title-text").textContent = labels.title;
-  $("subtitle-text").textContent = labels.subtitle;
+  $("docs-label").textContent = labels.docs;
+  $("docs-btn").setAttribute("aria-label", labels.docs);
+  $("docs-btn").setAttribute("title", labels.docs);
   $("settings-btn").setAttribute("aria-label", labels.settings);
+  $("settings-btn").setAttribute("title", labels.settings);
   $("settings-title").textContent = labels.settings;
   $("language-label").textContent = labels.language;
   $("theme-label").textContent = labels.theme;
   $("save-settings").textContent = labels.save;
+  $("cancel-settings").textContent = labels.cancel;
   $("settings-close").setAttribute("aria-label", labels.close);
-  $("tagline").textContent = labels.tagline;
-  const themeSelect = $("theme-select") as HTMLSelectElement;
-  themeSelect.options[0].text = labels.themeSystem;
-  themeSelect.options[1].text = labels.themeLight;
-  themeSelect.options[2].text = labels.themeDark;
+  $("settings-tagline").textContent = labels.tagline;
+  $("theme-system-label").textContent = labels.themeSystem;
+  $("theme-light-label").textContent = labels.themeLight;
+  $("theme-dark-label").textContent = labels.themeDark;
 }
 
 function renderTools(tools: ToolCard[]) {
-  const grid = $("tool-grid");
-  grid.innerHTML = "";
+  const grid = $<HTMLUListElement>("tool-grid");
+  grid.replaceChildren();
+  const labels = state?.labels;
+
   for (const tool of tools) {
-    const visual = VISUALS[tool.id] ?? {
-      accent: "#8b94a5",
-      icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>`,
-    };
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "tool-card";
-    button.style.setProperty("--accent", visual.accent);
-    button.dataset.tool = tool.id;
-    const launchable = tool.enabled && tool.available && !launching.has(tool.id);
-    button.disabled = !launchable;
-    if (!tool.enabled) {
-      button.classList.add("is-unavailable");
-    } else if (!tool.available) {
-      button.classList.add("is-missing");
+    const isLaunching = launching.has(tool.id);
+    const launchable = tool.enabled && tool.available && !isLaunching;
+    const visual = TOOL_VISUALS[tool.id] ?? FALLBACK_VISUAL;
+    const reason = !tool.enabled
+      ? (tool.platformNote ?? labels?.unsupportedOs ?? "Unavailable")
+      : !tool.available
+        ? (labels?.unavailable ?? "Unavailable")
+        : null;
+    const tooltip = isLaunching
+      ? (labels?.launching ?? "Launching…")
+      : reason
+        ? `${tool.description}\n${reason}`
+        : tool.description;
+
+    const item = document.createElement("li");
+    item.className = "tool-item";
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "tool-card";
+    card.dataset.tool = tool.id;
+    card.style.setProperty("--accent", visual.accent);
+    card.disabled = !launchable;
+    card.setAttribute("aria-busy", isLaunching ? "true" : "false");
+    card.dataset.tooltip = tooltip;
+    card.setAttribute("aria-label", `${tool.title}. ${tooltip.replace(/\n/g, " ")}`);
+
+    const iconWrap = document.createElement("span");
+    iconWrap.className = "tool-icon";
+    iconWrap.setAttribute("aria-hidden", "true");
+    if (isLaunching) {
+      const spinner = document.createElement("span");
+      spinner.className = "spinner";
+      iconWrap.append(spinner);
+    } else {
+      const icon = document.createElement("i");
+      icon.dataset.lucide = visual.icon;
+      iconWrap.append(icon);
     }
 
-    const icon = document.createElement("span");
-    icon.className = "tool-icon";
-    icon.setAttribute("aria-hidden", "true");
-    icon.innerHTML = visual.icon;
-    const copy = document.createElement("span");
-    copy.className = "tool-copy";
     const name = document.createElement("span");
     name.className = "tool-name";
     name.textContent = tool.title;
-    const description = document.createElement("span");
-    description.className = "tool-description";
-    description.textContent = tool.description;
-    const meta = document.createElement("span");
-    meta.className = "tool-meta";
-    meta.textContent = launching.has(tool.id)
-      ? (state?.labels.launching ?? "Launching…")
-      : !tool.enabled
-        ? (tool.platformNote ?? state?.labels.unavailable ?? "Unavailable")
-        : !tool.available
-          ? (state?.labels.unavailable ?? "Tool binary not found")
-          : `v${tool.version}`;
-    copy.append(name, description, meta);
-    const arrow = document.createElement("span");
-    arrow.className = "tool-arrow";
-    arrow.setAttribute("aria-hidden", "true");
-    arrow.textContent = "→";
-    button.append(icon, copy, arrow);
+
+    card.append(iconWrap, name);
+    item.append(card);
+    grid.append(item);
 
     if (launchable) {
-      button.addEventListener("click", async () => {
+      card.addEventListener("click", async () => {
         launching.add(tool.id);
         renderTools(state?.tools ?? []);
         try {
@@ -162,7 +184,7 @@ function renderTools(tools: ToolCard[]) {
           window.setTimeout(() => {
             launching.delete(tool.id);
             if (state) renderTools(state.tools);
-          }, 2500);
+          }, 2000);
         } catch (error) {
           launching.delete(tool.id);
           showToast(String(error));
@@ -170,49 +192,111 @@ function renderTools(tools: ToolCard[]) {
         }
       });
     }
-    grid.appendChild(button);
   }
+
+  createIcons({ icons: ICONS });
 }
 
 function applyState(next: LauncherState) {
   state = next;
+  document.documentElement.lang = next.language;
+  document.title = next.labels.title;
   applyTheme(next.theme);
   renderLabels(next.labels);
   renderTools(next.tools);
   $("footer-version").textContent = `${next.labels.version} ${next.suiteVersion}`;
-  (document.getElementById("language-select") as HTMLSelectElement).value = next.language;
-  (document.getElementById("theme-select") as HTMLSelectElement).value = next.theme;
+}
+
+function syncSettingsForm() {
+  if (!state) return;
+  const form = $<HTMLFormElement>("settings-form");
+  const language = form.querySelector<HTMLInputElement>(
+    `input[name="language"][value="${state.language}"]`,
+  );
+  const theme = form.querySelector<HTMLInputElement>(
+    `input[name="theme"][value="${state.theme}"]`,
+  );
+  if (language) language.checked = true;
+  if (theme) theme.checked = true;
 }
 
 function openSettings(open: boolean) {
-  $("settings-backdrop").hidden = !open;
-  if (open && state) {
-    (document.getElementById("language-select") as HTMLSelectElement).value = state.language;
-    (document.getElementById("theme-select") as HTMLSelectElement).value = state.theme;
+  const dialog = $<HTMLDialogElement>("settings-dialog");
+  if (open) {
+    if (!state) return;
+    syncSettingsForm();
+    if (!dialog.open) {
+      dialog.showModal();
+      dialog
+        .querySelector<HTMLInputElement>('input[name="language"]:checked')
+        ?.focus();
+    }
+  } else if (dialog.open) {
+    dialog.close();
+  }
+}
+
+async function saveSettings(event: SubmitEvent) {
+  event.preventDefault();
+  if (saving || !state) return;
+
+  const form = $<HTMLFormElement>("settings-form");
+  const data = new FormData(form);
+  const language = String(data.get("language") ?? state.language);
+  const theme = String(data.get("theme") ?? state.theme);
+
+  saving = true;
+  const saveButton = $<HTMLButtonElement>("save-settings");
+  const cancelButton = $<HTMLButtonElement>("cancel-settings");
+  const closeButton = $<HTMLButtonElement>("settings-close");
+  saveButton.disabled = true;
+  cancelButton.disabled = true;
+  closeButton.disabled = true;
+
+  try {
+    const next = await invoke<LauncherState>("save_settings", {
+      args: { language, theme },
+    });
+    applyState(next);
+    openSettings(false);
+  } catch (error) {
+    showToast(String(error));
+  } finally {
+    saving = false;
+    saveButton.disabled = false;
+    cancelButton.disabled = false;
+    closeButton.disabled = false;
   }
 }
 
 async function boot() {
+  createIcons({ icons: ICONS });
+
   try {
     applyState(await invoke<LauncherState>("get_launcher_state"));
   } catch (error) {
     showToast(String(error));
   }
 
+  const dialog = $<HTMLDialogElement>("settings-dialog");
   $("settings-btn").addEventListener("click", () => openSettings(true));
-  $("settings-close").addEventListener("click", () => openSettings(false));
-  $("settings-backdrop").addEventListener("click", (event) => {
-    if (event.target === $("settings-backdrop")) openSettings(false);
+  $("docs-btn").addEventListener("click", () => {
+    void invoke("open_docs").catch((error) => showToast(String(error)));
   });
-  $("save-settings").addEventListener("click", async () => {
-    const language = (document.getElementById("language-select") as HTMLSelectElement).value;
-    const theme = (document.getElementById("theme-select") as HTMLSelectElement).value;
-    try {
-      applyState(await invoke<LauncherState>("save_settings", { args: { language, theme } }));
-      openSettings(false);
-    } catch (error) {
-      showToast(String(error));
-    }
+  $("settings-close").addEventListener("click", () => openSettings(false));
+  $("cancel-settings").addEventListener("click", () => openSettings(false));
+  $("settings-form").addEventListener("submit", (event) => {
+    void saveSettings(event);
+  });
+  dialog.addEventListener("close", () => $("settings-btn").focus());
+  dialog.addEventListener("cancel", (event) => {
+    if (saving) event.preventDefault();
+  });
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog && !saving) dialog.close();
+  });
+  darkQuery.addEventListener("change", () => {
+    if (state?.theme === "system") applyTheme("system");
   });
 }
 

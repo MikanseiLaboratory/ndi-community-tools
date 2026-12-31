@@ -126,7 +126,8 @@ fn lookup_path<'a>(mut cursor: &'a Value, dotted: &str) -> Option<&'a Value> {
 /// Candidate locations for the native NDI configuration file on this OS.
 ///
 /// * Windows: `%ProgramData%\NDI\ndi-config.v1.json`
-/// * macOS: `/Library/Application Support/NDI/…`, then `~/Library/Application Support/NDI/…`
+/// * macOS: `~/.ndi/…` (NDI 6 and later), then `/Library/Application Support/NDI/…`
+///   and `~/Library/Application Support/NDI/…` for older installations
 /// * other Unix: `~/.ndi/…`, then `/etc/ndi/…`
 pub fn platform_candidate_paths() -> Vec<PathBuf> {
     #[allow(unused_mut)]
@@ -141,6 +142,9 @@ pub fn platform_candidate_paths() -> Vec<PathBuf> {
     }
     #[cfg(target_os = "macos")]
     {
+        if let Some(home) = home_dir() {
+            paths.push(home.join(".ndi").join(CONFIG_FILE_NAME));
+        }
         paths.push(PathBuf::from("/Library/Application Support/NDI").join(CONFIG_FILE_NAME));
         if let Some(home) = home_dir() {
             paths.push(
@@ -540,6 +544,11 @@ mod tests {
         }
         #[cfg(target_os = "macos")]
         {
+            assert!(
+                candidates
+                    .iter()
+                    .any(|p| p.ends_with(".ndi/ndi-config.v1.json"))
+            );
             assert!(
                 candidates
                     .iter()

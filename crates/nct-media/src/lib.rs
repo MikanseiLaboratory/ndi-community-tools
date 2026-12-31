@@ -67,6 +67,7 @@ pub struct Source {
     pub has_video: bool,
     pub has_audio: bool,
     pub transport: String,
+    pub attributes: Vec<(String, String)>,
     pub kvm_capable: bool,
     pub routing: bool,
 }
@@ -85,6 +86,7 @@ impl Source {
             has_video: info.kinds.contains(Kinds::VIDEO),
             has_audio: info.kinds.contains(Kinds::AUDIO),
             transport,
+            attributes: info.attributes,
             kvm_capable,
             routing: info.routing,
         }
@@ -157,7 +159,15 @@ fn discovery_worker(
     commands: ChannelReceiver<DiscoveryCommand>,
     events: SyncSender<DiscoveryEvent>,
 ) {
-    type DiscoverySignature = Vec<(String, String, Vec<String>, bool, bool, bool)>;
+    type DiscoverySignature = Vec<(
+        String,
+        String,
+        Vec<String>,
+        bool,
+        bool,
+        bool,
+        Vec<(String, String)>,
+    )>;
 
     let discovery = match Discovery::new(DiscoveryConfig::default()) {
         Ok(discovery) => discovery,
@@ -185,6 +195,7 @@ fn discovery_worker(
                             s.has_video,
                             s.has_audio,
                             s.kvm_capable,
+                            s.attributes.clone(),
                         )
                     })
                     .collect();

@@ -6,62 +6,88 @@
     <title>NDI Community Tools</title>
   </head>
   <body>
-    <div id="app">
-      <header class="topbar">
-        <div class="brand">
-          <div class="mark" aria-hidden="true">
-            <span></span><span></span><span></span>
-          </div>
-          <div>
-            <h1 id="title-text">NDI Community Tools</h1>
-            <p id="subtitle-text"></p>
-          </div>
-        </div>
-        <button id="settings-btn" class="icon-button" type="button" aria-label="Settings">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-            <circle cx="12" cy="12" r="3"></circle>
-            <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3A1.7 1.7 0 0 0 10 3v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"></path>
+    <div id="app" class="mx-auto flex min-h-screen w-full max-w-[900px] flex-col px-7 py-8">
+      <header class="relative flex items-start justify-center pb-10">
+        <button id="docs-btn" class="docs-link absolute left-0 top-0" type="button">
+          <span aria-hidden="true"><i data-lucide="book-open"></i></span>
+          <span id="docs-label">Docs &amp; Guides</span>
+        </button>
+        <div class="flex items-center gap-4">
+          <svg class="brand-logo" viewBox="0 0 48 48" aria-hidden="true">
+            <path d="M10 38V10l22 28V10" />
+            <circle cx="41" cy="11" r="4" />
           </svg>
+          <h1 class="text-[36px] font-bold leading-none tracking-[-0.03em] text-foreground">
+            NDI <span class="brand-accent">Community Tools</span>
+          </h1>
+        </div>
+        <button id="settings-btn" class="icon-button absolute right-0 top-0" type="button" aria-label="Settings">
+          <span aria-hidden="true"><i data-lucide="settings"></i></span>
         </button>
       </header>
 
-      <main>
-        <section id="tool-grid" class="tool-grid" aria-live="polite"></section>
-        <p id="tagline" class="tagline"></p>
+      <main class="flex-1">
+        <ul id="tool-grid" class="tool-grid"></ul>
       </main>
 
-      <footer>
+      <footer
+        class="mt-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border pt-5 text-[13px] text-faint"
+      >
         <span id="footer-version"></span>
+        <span class="font-mono">github.com/MikanseiLaboratory/ndi-community-tools</span>
+        <span>© MikanseiLaboratory</span>
       </footer>
 
-      <div id="toast" class="toast" role="alert" hidden></div>
+      <div id="toast" class="toast" role="alert" aria-live="assertive" hidden></div>
 
-      <div id="settings-backdrop" class="backdrop" hidden>
-        <section class="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <dialog id="settings-dialog" class="settings-dialog" aria-labelledby="settings-title">
+        <form id="settings-form" class="settings-form">
           <div class="settings-head">
-            <h2 id="settings-title">Settings</h2>
-            <button id="settings-close" class="icon-button" type="button" aria-label="Close">×</button>
+            <h2 id="settings-title" class="settings-title">Settings</h2>
+            <button id="settings-close" class="btn btn-ghost btn-icon" type="button" aria-label="Close">
+              <span aria-hidden="true"><i data-lucide="x"></i></span>
+            </button>
           </div>
-          <label class="field">
-            <span id="language-label">Language</span>
-            <select id="language-select">
-              <option value="en">English</option>
-              <option value="ja">日本語</option>
-            </select>
-          </label>
-          <label class="field">
-            <span id="theme-label">Theme</span>
-            <select id="theme-select">
-              <option value="system">System</option>
-              <option value="light">Light</option>
-              <option value="dark">Dark</option>
-            </select>
-          </label>
+
+          <fieldset class="field">
+            <legend id="language-label" class="field-label">Language</legend>
+            <div class="segmented" role="radiogroup" aria-labelledby="language-label">
+              <label class="segment">
+                <input type="radio" name="language" value="en" />
+                <span>English</span>
+              </label>
+              <label class="segment">
+                <input type="radio" name="language" value="ja" />
+                <span>日本語</span>
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset class="field">
+            <legend id="theme-label" class="field-label">Theme</legend>
+            <div class="segmented" role="radiogroup" aria-labelledby="theme-label">
+              <label class="segment">
+                <input type="radio" name="theme" value="system" />
+                <span id="theme-system-label">System</span>
+              </label>
+              <label class="segment">
+                <input type="radio" name="theme" value="light" />
+                <span id="theme-light-label">Light</span>
+              </label>
+              <label class="segment">
+                <input type="radio" name="theme" value="dark" />
+                <span id="theme-dark-label">Dark</span>
+              </label>
+            </div>
+          </fieldset>
+
           <div class="settings-actions">
-            <button id="save-settings" class="primary-button" type="button">Save</button>
+            <button id="cancel-settings" class="btn" type="button">Cancel</button>
+            <button id="save-settings" class="btn btn-primary" type="submit">Save</button>
           </div>
-        </section>
-      </div>
+          <p id="settings-tagline" class="settings-tagline"></p>
+        </form>
+      </dialog>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
