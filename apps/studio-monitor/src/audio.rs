@@ -270,6 +270,7 @@ mod tests {
             rate: 48_000,
             channels: 1,
             samples: vec![0.5; 480].into(),
+            source_format: nct_media::AudioSampleFormat::F32,
         };
         let out = resample_block(&block, 24_000, 2);
         assert_eq!(out.len(), 240 * 2);

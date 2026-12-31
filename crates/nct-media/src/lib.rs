@@ -16,8 +16,8 @@ use std::time::{Duration, Instant};
 use avconduit::{
     AudioFrame as WireAudio, ConduitError, Discovery, DiscoveryConfig, Event, Kinds,
     KvmButtons as WireButtons, KvmEvent as WireKvm, PixelFormat, Receiver, ReceiverConfig,
-    Sender as WireSender, SenderConfig, SourceId, SourceInfo, State, StreamQuality, Transport,
-    VideoFrame as WireVideo,
+    SampleFormat, Sender as WireSender, SenderConfig, SourceId, SourceInfo, State, StreamQuality,
+    Transport, VideoFrame as WireVideo,
 };
 
 pub use avconduit::TallyState;
@@ -214,6 +214,11 @@ pub struct VideoFrame {
     pub width: u32,
     pub height: u32,
     pub data: Arc<[u8]>,
+    /// Colour description declared by the source, when it declared one.
+    pub color: Option<ColorInfo>,
+    /// Bit depth declared by the source, when it declared one. The payload is
+    /// still reconstructed at 8 bits.
+    pub bit_depth: Option<u8>,
 }
 
 impl fmt::Debug for VideoFrame {
@@ -222,7 +227,34 @@ impl fmt::Debug for VideoFrame {
             .field("width", &self.width)
             .field("height", &self.height)
             .field("bytes", &self.data.len())
+            .field("color", &self.color)
+            .field("bit_depth", &self.bit_depth)
             .finish()
+    }
+}
+
+/// Source colour declarations surfaced as plain strings for diagnostics.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ColorInfo {
+    pub primaries: String,
+    pub transfer: String,
+    pub matrix: String,
+    pub range: String,
+}
+
+/// Sample layout the source sent before normalization to f32.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AudioSampleFormat {
+    I16,
+    F32,
+}
+
+impl AudioSampleFormat {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::I16 => "i16",
+            Self::F32 => "f32",
+        }
     }
 }
 
@@ -232,6 +264,8 @@ pub struct AudioBlock {
     pub rate: u32,
     pub channels: u16,
     pub samples: Arc<[f32]>,
+    /// Format the source sent. Playback always receives normalized f32.
+    pub source_format: AudioSampleFormat,
 }
 
 impl fmt::Debug for AudioBlock {
@@ -240,6 +274,7 @@ impl fmt::Debug for AudioBlock {
             .field("rate", &self.rate)
             .field("channels", &self.channels)
             .field("samples", &self.samples.len())
+            .field("source_format", &self.source_format)
             .finish()
     }
 }
@@ -261,6 +296,57 @@ pub struct SessionStats {
     pub audio: StreamCounters,
     pub reconnects: u64,
     pub preview_dropped: u64,
+    /// Longest gap between two video frames in the most recent stats interval.
+    pub max_video_gap_ms: Option<u64>,
+}
+
+/// Rates derived from two cumulative [`SessionStats`] samples.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct ReceptionRates {
+    /// Payload bitrate over the measured interval, from video and audio bytes.
+    pub bitrate_bps: Option<u64>,
+    /// Dropped video/audio/preview frames as a percentage of attempted frames.
+    pub drop_rate_percent: Option<f32>,
+    /// Duration between the two samples.
+    pub interval_ms: u64,
+}
+
+/// Compute interval rates from cumulative counters.
+///
+/// avconduit's `dropped` counter covers receiver-side losses (a slow consumer
+/// or a frame the decoder refused); it is not a packet-loss counter. The rate
+/// therefore describes drops observed by this application, not wire loss.
+pub fn measure_reception_rates(
+    previous: &SessionStats,
+    current: &SessionStats,
+    elapsed: Duration,
+) -> ReceptionRates {
+    let seconds = elapsed.as_secs_f64();
+    if seconds <= 0.0 {
+        return ReceptionRates::default();
+    }
+    let bytes_now = current.video.bytes.saturating_add(current.audio.bytes);
+    let bytes_before = previous.video.bytes.saturating_add(previous.audio.bytes);
+    let bytes_delta = bytes_now.saturating_sub(bytes_before);
+    let dropped_now = current
+        .video
+        .dropped
+        .saturating_add(current.audio.dropped)
+        .saturating_add(current.preview_dropped);
+    let dropped_before = previous
+        .video
+        .dropped
+        .saturating_add(previous.audio.dropped)
+        .saturating_add(previous.preview_dropped);
+    let dropped_delta = dropped_now.saturating_sub(dropped_before);
+    let frames_delta = current.video.frames.saturating_sub(previous.video.frames);
+    let attempted = frames_delta.saturating_add(dropped_delta);
+    ReceptionRates {
+        bitrate_bps: Some((bytes_delta as f64 / seconds) as u64),
+        drop_rate_percent: (attempted > 0)
+            .then_some(dropped_delta as f32 / attempted as f32 * 100.0),
+        interval_ms: elapsed.as_millis() as u64,
+    }
 }
 
 /// What the source says about this receiver.
@@ -349,9 +435,96 @@ pub enum SessionEvent {
     Peer(PeerInfo),
     Tally(TallyState),
     TallyUnsupported(String),
+    /// Opaque source metadata document, already bounded and stripped of control
+    /// characters. It is for display only; tally uses the standard API.
+    Metadata(String),
     Stats(SessionStats),
     Error(String),
     Ended,
+}
+
+/// Hysteresis policy for automatic full/reduced quality switching.
+///
+/// It only reacts to dropped frames reported by avconduit and the preview
+/// channel. Two consecutive intervals with a drop request the reduced stream;
+/// ten clean intervals request full quality again. Disabled by default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AdaptiveQuality {
+    enabled: bool,
+    quality: Quality,
+    bad_intervals: u8,
+    clean_intervals: u8,
+}
+
+impl Default for AdaptiveQuality {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            quality: Quality::Full,
+            bad_intervals: 0,
+            clean_intervals: 0,
+        }
+    }
+}
+
+impl AdaptiveQuality {
+    pub const BAD_INTERVALS_TO_REDUCE: u8 = 2;
+    pub const CLEAN_INTERVALS_TO_RESTORE: u8 = 10;
+
+    pub const fn enabled(&self) -> bool {
+        self.enabled
+    }
+
+    pub const fn quality(&self) -> Quality {
+        self.quality
+    }
+
+    /// Enable or disable the policy. Enabling starts from full quality.
+    pub fn set_enabled(&mut self, enabled: bool) {
+        self.enabled = enabled;
+        self.bad_intervals = 0;
+        self.clean_intervals = 0;
+        if enabled {
+            self.quality = Quality::Full;
+        }
+    }
+
+    /// A manual quality choice disables automatic switching.
+    pub fn note_manual_quality(&mut self, quality: Quality) {
+        self.enabled = false;
+        self.quality = quality;
+        self.bad_intervals = 0;
+        self.clean_intervals = 0;
+    }
+
+    /// Feed one observation interval. Returns the quality to request when the
+    /// policy changes its decision.
+    pub fn observe(&mut self, dropped_in_interval: u64) -> Option<Quality> {
+        if !self.enabled {
+            return None;
+        }
+        if dropped_in_interval > 0 {
+            self.bad_intervals = self.bad_intervals.saturating_add(1);
+            self.clean_intervals = 0;
+            if self.quality == Quality::Full && self.bad_intervals >= Self::BAD_INTERVALS_TO_REDUCE
+            {
+                self.quality = Quality::Reduced;
+                self.bad_intervals = 0;
+                return Some(Quality::Reduced);
+            }
+        } else {
+            self.clean_intervals = self.clean_intervals.saturating_add(1);
+            self.bad_intervals = 0;
+            if self.quality == Quality::Reduced
+                && self.clean_intervals >= Self::CLEAN_INTERVALS_TO_RESTORE
+            {
+                self.quality = Quality::Full;
+                self.clean_intervals = 0;
+                return Some(Quality::Full);
+            }
+        }
+        None
+    }
 }
 
 enum SessionCommand {
@@ -472,30 +645,63 @@ fn normalize_video(frame: &WireVideo) -> Result<VideoFrame, MediaError> {
     } else {
         frame.to_rgba()?.into()
     };
+    let color = frame.declared_color().map(|color| ColorInfo {
+        primaries: color.primaries.wire_name().to_string(),
+        transfer: color.transfer.wire_name().to_string(),
+        matrix: color.matrix.wire_name().to_string(),
+        range: color.range.wire_name().to_string(),
+    });
+    let bit_depth = frame.declared_bit_depth().map(|depth| depth.bits() as u8);
     Ok(VideoFrame {
         width,
         height,
         data,
+        color,
+        bit_depth,
     })
 }
 
 fn normalize_audio(frame: &WireAudio) -> Result<AudioBlock, MediaError> {
-    let float = frame.to_f32()?;
-    let bytes = float.data();
-    if !bytes.len().is_multiple_of(4) {
-        return Err(MediaError::Other(
-            "audio payload is not aligned to f32".into(),
-        ));
-    }
-    let mut samples = Vec::with_capacity(bytes.len() / 4);
-    for chunk in bytes.chunks_exact(4) {
-        samples.push(f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]));
-    }
+    let bytes = frame.data();
+    let (samples, source_format) = match frame.sample_format() {
+        SampleFormat::I16 => {
+            if !bytes.len().is_multiple_of(2) {
+                return Err(MediaError::Other(
+                    "audio payload is not aligned to i16".into(),
+                ));
+            }
+            let mut samples = Vec::with_capacity(bytes.len() / 2);
+            for chunk in bytes.chunks_exact(2) {
+                samples.push(f32::from(i16::from_le_bytes([chunk[0], chunk[1]])) / 32_768.0);
+            }
+            (samples, AudioSampleFormat::I16)
+        }
+        SampleFormat::F32 => {
+            if !bytes.len().is_multiple_of(4) {
+                return Err(MediaError::Other(
+                    "audio payload is not aligned to f32".into(),
+                ));
+            }
+            let mut samples = Vec::with_capacity(bytes.len() / 4);
+            for chunk in bytes.chunks_exact(4) {
+                samples.push(f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]));
+            }
+            (samples, AudioSampleFormat::F32)
+        }
+    };
     Ok(AudioBlock {
-        rate: float.rate(),
-        channels: float.channels(),
+        rate: frame.rate(),
+        channels: frame.channels(),
         samples: samples.into(),
+        source_format,
     })
+}
+
+fn sanitize_metadata(text: &str) -> String {
+    text.chars()
+        .filter(|character| !character.is_control() || matches!(character, '\n' | '\t'))
+        .take(2048)
+        .collect()
 }
 
 fn map_state(state: State) -> ConnectionState {
@@ -529,6 +735,10 @@ fn monitor_worker(
     let mut last_stats = Instant::now();
     let mut last_poll = Instant::now();
     let mut preview_dropped = 0u64;
+    let mut observed_reconnects = 0u64;
+    let mut was_reconnecting = false;
+    let mut last_video_at: Option<Instant> = None;
+    let mut max_video_gap_ms: Option<u64> = None;
     loop {
         let mut stop = false;
         while let Ok(command) = commands.try_recv() {
@@ -579,6 +789,13 @@ fn monitor_worker(
         match receiver.recv(Duration::from_millis(30)) {
             Some(Event::Video(frame)) => match normalize_video(&frame) {
                 Ok(frame) => {
+                    let now = Instant::now();
+                    if let Some(previous) = last_video_at {
+                        let gap = now.duration_since(previous).as_millis() as u64;
+                        max_video_gap_ms =
+                            Some(max_video_gap_ms.map_or(gap, |longest| longest.max(gap)));
+                    }
+                    last_video_at = Some(now);
                     if !try_send_event(&events, SessionEvent::Video(frame)) {
                         preview_dropped += 1;
                     }
@@ -599,12 +816,24 @@ fn monitor_worker(
             },
             Some(Event::State(state)) => {
                 let mapped = map_state(state);
+                if matches!(mapped, ConnectionState::Reconnecting { .. }) {
+                    was_reconnecting = true;
+                } else if matches!(mapped, ConnectionState::Connected) && was_reconnecting {
+                    observed_reconnects = observed_reconnects.saturating_add(1);
+                    was_reconnecting = false;
+                }
                 send_event(&events, SessionEvent::State(mapped));
                 if matches!(mapped, ConnectionState::Connected)
                     && let Some((program, preview)) = desired_tally
                 {
                     let _ = receiver.set_tally_state(program, preview);
                 }
+            }
+            Some(Event::Metadata(metadata)) => {
+                send_event(
+                    &events,
+                    SessionEvent::Metadata(sanitize_metadata(&metadata.text)),
+                );
             }
             Some(_) => {}
             None => {}
@@ -640,10 +869,12 @@ fn monitor_worker(
                 SessionEvent::Stats(SessionStats {
                     video: counters(stats.video),
                     audio: counters(stats.audio),
-                    reconnects: stats.reconnects,
+                    reconnects: stats.reconnects.max(observed_reconnects),
                     preview_dropped,
+                    max_video_gap_ms,
                 }),
             );
+            max_video_gap_ms = None;
         }
     }
     receiver.close();
@@ -696,6 +927,12 @@ impl MediaSender {
         Ok(self.inner.send_audio(wire)?)
     }
 
+    /// Publish an opaque metadata document for receivers.
+    pub fn set_metadata(&self, text: &str) -> Result<(), MediaError> {
+        self.inner.set_metadata(&avconduit::Metadata::new(text))?;
+        Ok(())
+    }
+
     pub fn tally_state(&self) -> TallyState {
         self.inner.tally_state()
     }
@@ -738,6 +975,7 @@ impl MediaSender {
             audio: counters(stats.audio),
             reconnects: stats.reconnects,
             preview_dropped: 0,
+            max_video_gap_ms: None,
         }
     }
 
@@ -801,6 +1039,8 @@ mod tests {
             width,
             height,
             data: vec![value; (width * height * 4) as usize].into(),
+            color: None,
+            bit_depth: None,
         }
     }
 
@@ -858,6 +1098,18 @@ mod tests {
             })
         ));
 
+        sender
+            .set_metadata("<nct_test value=\"1\"/>")
+            .expect("metadata accepted");
+        match wait_for_event(&session, Duration::from_secs(2), |event| {
+            matches!(event, SessionEvent::Metadata(_))
+        }) {
+            Some(SessionEvent::Metadata(text)) => {
+                assert!(text.contains("nct_test"));
+            }
+            _ => panic!("metadata event missing"),
+        }
+
         let frame = rgba(64, 48, 0x80);
         for _ in 0..20 {
             let _ = sender.send_video(&frame);
@@ -870,11 +1122,130 @@ mod tests {
                 break;
             }
         }
-        assert!(
-            wait_for_event(&session, Duration::from_secs(2), |event| {
-                matches!(event, SessionEvent::Audio(_))
-            })
-            .is_some()
-        );
+        let audio = wait_for_event(&session, Duration::from_secs(2), |event| {
+            matches!(event, SessionEvent::Audio(_))
+        });
+        match audio {
+            Some(SessionEvent::Audio(block)) => {
+                // avconduit's relay decodes block-scaled audio into f32 before delivery.
+                assert_eq!(block.source_format, AudioSampleFormat::F32);
+                assert_eq!(block.rate, 48_000);
+                assert_eq!(block.channels, 2);
+            }
+            _ => panic!("audio event missing"),
+        }
+    }
+
+    #[test]
+    fn adaptive_quality_has_hysteresis_and_manual_override() {
+        let mut policy = AdaptiveQuality::default();
+        assert!(!policy.enabled());
+        assert_eq!(policy.observe(100), None);
+
+        policy.set_enabled(true);
+        assert_eq!(policy.quality(), Quality::Full);
+        assert_eq!(policy.observe(1), None);
+        assert_eq!(policy.observe(1), Some(Quality::Reduced));
+        assert_eq!(policy.quality(), Quality::Reduced);
+        assert_eq!(policy.observe(0), None);
+        for _ in 0..(AdaptiveQuality::CLEAN_INTERVALS_TO_RESTORE - 2) {
+            assert_eq!(policy.observe(0), None);
+        }
+        assert_eq!(policy.observe(0), Some(Quality::Full));
+        assert_eq!(policy.quality(), Quality::Full);
+
+        policy.note_manual_quality(Quality::Reduced);
+        assert!(!policy.enabled());
+        assert_eq!(policy.observe(1), None);
+    }
+
+    #[test]
+    fn audio_normalization_avoids_a_second_allocation_and_keeps_values() {
+        let mut i16_bytes = Vec::new();
+        for sample in [i16::MIN, -16_384, 0, 16_384, i16::MAX] {
+            i16_bytes.extend_from_slice(&sample.to_le_bytes());
+        }
+        let wire = WireAudio::new(48_000, 1, SampleFormat::I16, i16_bytes.into()).unwrap();
+        let normalized = normalize_audio(&wire).unwrap();
+        assert_eq!(normalized.source_format, AudioSampleFormat::I16);
+        assert_eq!(normalized.samples.len(), 5);
+        assert!((normalized.samples[0] + 1.0).abs() < 1e-6);
+        assert!((normalized.samples[1] + 0.5).abs() < 1e-6);
+        assert_eq!(normalized.samples[2], 0.0);
+        assert!((normalized.samples[3] - 0.5).abs() < 1e-6);
+
+        let mut f32_bytes = Vec::new();
+        for sample in [0.25_f32, -0.75] {
+            f32_bytes.extend_from_slice(&sample.to_le_bytes());
+        }
+        let wire = WireAudio::new(44_100, 2, SampleFormat::F32, f32_bytes.into()).unwrap();
+        let normalized = normalize_audio(&wire).unwrap();
+        assert_eq!(normalized.source_format, AudioSampleFormat::F32);
+        assert_eq!(normalized.rate, 44_100);
+        assert_eq!(normalized.channels, 2);
+        assert_eq!(&normalized.samples[..], &[0.25, -0.75]);
+    }
+
+    #[test]
+    fn color_and_bit_depth_declarations_survive_normalization() {
+        use avconduit::{
+            BitDepth, ColorDescription, ColorMatrixKind, ColorPrimaries, ColorRange, ColorTransfer,
+        };
+        let color = ColorDescription {
+            primaries: ColorPrimaries::Bt2020,
+            transfer: ColorTransfer::Bt2100Hlg,
+            matrix: ColorMatrixKind::Bt2020,
+            range: ColorRange::Limited,
+        };
+        let wire = WireVideo::new(PixelFormat::Rgba8, 2, 2, vec![0u8; 16].into())
+            .unwrap()
+            .with_color(color)
+            .with_bit_depth(BitDepth::Ten);
+        let frame = normalize_video(&wire).unwrap();
+        let declared = frame.color.expect("declared color");
+        assert_eq!(declared.primaries, "bt_2020");
+        assert_eq!(declared.transfer, "bt_2100_hlg");
+        assert_eq!(declared.matrix, "bt_2020");
+        assert_eq!(declared.range, "limited");
+        assert_eq!(frame.bit_depth, Some(10));
+    }
+
+    #[test]
+    fn reception_rates_use_interval_deltas() {
+        let previous = SessionStats {
+            video: StreamCounters {
+                frames: 100,
+                bytes: 1_000_000,
+                dropped: 2,
+                ..StreamCounters::default()
+            },
+            audio: StreamCounters {
+                frames: 50,
+                bytes: 200_000,
+                ..StreamCounters::default()
+            },
+            preview_dropped: 3,
+            ..SessionStats::default()
+        };
+        let current = SessionStats {
+            video: StreamCounters {
+                frames: 200,
+                bytes: 2_000_000,
+                dropped: 5,
+                ..StreamCounters::default()
+            },
+            audio: StreamCounters {
+                frames: 100,
+                bytes: 400_000,
+                ..StreamCounters::default()
+            },
+            preview_dropped: 8,
+            ..SessionStats::default()
+        };
+        let rates = measure_reception_rates(&previous, &current, Duration::from_secs(1));
+        assert_eq!(rates.bitrate_bps, Some(1_200_000));
+        let drop_rate = rates.drop_rate_percent.expect("drop rate");
+        assert!((drop_rate - (8.0 / 108.0 * 100.0)).abs() < 1e-3);
+        assert_eq!(rates.interval_ms, 1000);
     }
 }
