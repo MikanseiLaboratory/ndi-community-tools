@@ -105,19 +105,41 @@ fn macos_app_name(tool: ToolId) -> Option<&'static str> {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn macos_bundle_executables(
+    resource_dir: Option<&Path>,
+    manifest_dir: &Path,
+    tool: ToolId,
+) -> Vec<PathBuf> {
+    let Some(app_name) = macos_app_name(tool) else {
+        return Vec::new();
+    };
+    let executable = format!("{app_name}.app/Contents/MacOS/{}", tool.binary_name());
+    let mut candidates = Vec::new();
+    if let Some(resource_dir) = resource_dir {
+        candidates.push(resource_dir.join("tools").join(&executable));
+    }
+    candidates.push(manifest_dir.join("binaries").join(executable));
+    candidates
+}
+
 fn resolve_tool_path(app: &tauri::AppHandle, tool: ToolId) -> Option<PathBuf> {
     let name = tool.binary_name();
     let exe = format!("{name}.exe");
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let resource_dir = app.path().resource_dir().ok();
+    // Prefer the .app bundle so macOS can attach Local Network permission to
+    // the tool's own identity. This also covers `tauri dev`, where a bare
+    // target/debug binary is present and would otherwise be found first.
+    #[cfg(target_os = "macos")]
+    if let Some(path) = macos_bundle_executables(resource_dir.as_deref(), &manifest_dir, tool)
+        .into_iter()
+        .find(|path| is_usable_tool_binary(path))
+    {
+        return Some(path);
+    }
     let mut candidates: Vec<PathBuf> = Vec::new();
-    if let Ok(resource) = app.path().resource_dir() {
-        #[cfg(target_os = "macos")]
-        if let Some(app_name) = macos_app_name(tool) {
-            candidates.push(
-                resource
-                    .join("tools")
-                    .join(format!("{app_name}.app/Contents/MacOS/{name}")),
-            );
-        }
+    if let Some(resource) = resource_dir.as_ref() {
         for root in [resource.clone(), resource.join("binaries")] {
             candidates.push(root.join(name));
             candidates.push(root.join(&exe));
@@ -130,15 +152,6 @@ fn resolve_tool_path(app: &tauri::AppHandle, tool: ToolId) -> Option<PathBuf> {
             candidates.push(root.join(name));
             candidates.push(root.join(&exe));
         }
-    }
-    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    #[cfg(target_os = "macos")]
-    if let Some(app_name) = macos_app_name(tool) {
-        candidates.push(
-            manifest_dir
-                .join("binaries")
-                .join(format!("{app_name}.app/Contents/MacOS/{name}")),
-        );
     }
     if let Some(workspace_root) = manifest_dir.ancestors().nth(3) {
         for profile in ["debug", "release"] {
@@ -320,5 +333,22 @@ mod tests {
         assert!(plist.contains("NSLocalNetworkUsageDescription"));
         assert!(plist.contains("NSBonjourServices"));
         assert!(plist.contains("_ndi._tcp"));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_bundle_candidates_prefer_packaged_tools() {
+        use super::*;
+
+        let resource = Path::new("/Applications/NDI Community Tools.app/Contents/Resources");
+        let manifest = Path::new("/repo/apps/launcher/src-tauri");
+        let candidates = macos_bundle_executables(Some(resource), manifest, ToolId::StudioMonitor);
+        assert_eq!(
+            candidates,
+            vec![
+                resource.join("tools/NCT Studio Monitor.app/Contents/MacOS/nct-studio-monitor"),
+                manifest.join("binaries/NCT Studio Monitor.app/Contents/MacOS/nct-studio-monitor"),
+            ]
+        );
     }
 }
