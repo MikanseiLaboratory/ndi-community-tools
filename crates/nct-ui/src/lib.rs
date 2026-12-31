@@ -8,6 +8,10 @@ use egui::{
 };
 use nct_core::{Language, ThemePreference, tr};
 
+mod theme;
+
+pub use theme::{Palette, apply_theme, danger_button, palette, primary_button};
+
 /// Install a platform UI font plus a Japanese fallback when available.
 pub fn install_fonts(ctx: &egui::Context) {
     let mut fonts = FontDefinitions::default();
@@ -23,37 +27,6 @@ pub fn install_fonts(ctx: &egui::Context) {
         }
     }
     ctx.set_fonts(fonts);
-}
-
-/// Apply the saved theme preference.
-pub fn apply_theme(ctx: &egui::Context, preference: ThemePreference) {
-    let dark = match preference {
-        ThemePreference::Light => false,
-        ThemePreference::Dark => true,
-        ThemePreference::System => ctx
-            .system_theme()
-            .map(|theme| theme == egui::Theme::Dark)
-            .unwrap_or(true),
-    };
-    let mut visuals = if dark {
-        egui::Visuals::dark()
-    } else {
-        egui::Visuals::light()
-    };
-    visuals.panel_fill = if dark {
-        Color32::from_rgb(18, 21, 28)
-    } else {
-        Color32::from_rgb(242, 244, 248)
-    };
-    visuals.window_fill = if dark {
-        Color32::from_rgb(25, 29, 38)
-    } else {
-        Color32::from_rgb(252, 252, 254)
-    };
-    visuals.widgets.inactive.corner_radius = CornerRadius::same(6);
-    visuals.widgets.hovered.corner_radius = CornerRadius::same(6);
-    visuals.widgets.active.corner_radius = CornerRadius::same(6);
-    ctx.set_visuals(visuals);
 }
 
 /// Initial setup shared by all native tools.
@@ -94,19 +67,24 @@ fn load_japanese_font() -> Option<(Vec<u8>, u32)> {
 /// Draw large program/preview lamps. Colors are always accompanied by text.
 pub fn tally_lamps(ui: &mut Ui, language: Language, program: bool, preview: bool, compact: bool) {
     let height = if compact { 48.0 } else { 96.0 };
+    let p = palette(ui.ctx());
     ui.horizontal(|ui| {
         lamp(
             ui,
             "PROGRAM",
             program,
-            Color32::from_rgb(225, 48, 52),
+            p.program,
+            p.surface_2,
+            p.muted,
             height,
         );
         lamp(
             ui,
             "PREVIEW",
             preview,
-            Color32::from_rgb(38, 172, 92),
+            p.preview,
+            p.surface_2,
+            p.muted,
             height,
         );
     });
@@ -119,20 +97,20 @@ pub fn tally_lamps(ui: &mut Ui, language: Language, program: bool, preview: bool
     ui.label(RichText::new(status).strong());
 }
 
-fn lamp(ui: &mut Ui, name: &str, lit: bool, lit_color: Color32, height: f32) {
+fn lamp(
+    ui: &mut Ui,
+    name: &str,
+    lit: bool,
+    lit_color: Color32,
+    unlit_fill: Color32,
+    muted: Color32,
+    height: f32,
+) {
     let width = if height > 64.0 { 220.0 } else { 140.0 };
     let (rect, _) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
-    let fill = if lit {
-        lit_color
-    } else {
-        Color32::from_rgba_unmultiplied(120, 128, 140, 34)
-    };
+    let fill = if lit { lit_color } else { unlit_fill };
     ui.painter().rect_filled(rect, CornerRadius::same(10), fill);
-    let text_color = if lit {
-        Color32::WHITE
-    } else {
-        ui.visuals().weak_text_color()
-    };
+    let text_color = if lit { Color32::WHITE } else { muted };
     ui.painter().text(
         rect.center(),
         egui::Align2::CENTER_CENTER,

@@ -27,13 +27,12 @@ struct ToolCard {
 #[serde(rename_all = "camelCase")]
 struct Labels {
     title: String,
-    subtitle: String,
+    docs: String,
     settings: String,
     save: String,
     language: String,
     theme: String,
     version: String,
-    launch: String,
     launching: String,
     unavailable: String,
     unsupported_os: String,
@@ -42,6 +41,7 @@ struct Labels {
     theme_light: String,
     theme_dark: String,
     tagline: String,
+    cancel: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -65,13 +65,12 @@ struct SaveSettingsArgs {
 fn labels(language: Language) -> Labels {
     Labels {
         title: "NDI Community Tools".into(),
-        subtitle: tr(language, "Production utilities for NDI networks", "NDI ネットワーク向けの制作ツール").into(),
+        docs: tr(language, "Docs & Guides", "ドキュメント").into(),
         settings: tr(language, "Settings", "設定").into(),
         save: tr(language, "Save", "保存").into(),
         language: tr(language, "Language", "言語").into(),
         theme: tr(language, "Theme", "テーマ").into(),
         version: tr(language, "Version", "バージョン").into(),
-        launch: tr(language, "Launch", "起動").into(),
         launching: tr(language, "Launching…", "起動中…").into(),
         unavailable: tr(language, "Tool binary not found", "ツールの実行ファイルが見つかりません").into(),
         unsupported_os: tr(language, "Windows only in this release", "Windows のみ対応").into(),
@@ -79,6 +78,7 @@ fn labels(language: Language) -> Labels {
         theme_system: tr(language, "System", "システム").into(),
         theme_light: tr(language, "Light", "ライト").into(),
         theme_dark: tr(language, "Dark", "ダーク").into(),
+        cancel: tr(language, "Cancel", "キャンセル").into(),
         tagline: tr(
             language,
             "Independent community project. Not affiliated with or endorsed by Vizrt NDI AB. NDI is a trademark of Vizrt NDI AB.",
@@ -231,6 +231,13 @@ fn get_launcher_state(app: tauri::AppHandle) -> LauncherState {
     build_state(&app)
 }
 
+const DOCS_URL: &str = "https://github.com/MikanseiLaboratory/ndi-community-tools#readme";
+
+#[tauri::command]
+fn open_docs() -> Result<(), String> {
+    open::that(DOCS_URL).map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 fn save_settings(app: tauri::AppHandle, args: SaveSettingsArgs) -> Result<LauncherState, String> {
     let language = args
@@ -318,6 +325,7 @@ pub fn run() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             get_launcher_state,
+            open_docs,
             save_settings,
             launch_tool
         ])

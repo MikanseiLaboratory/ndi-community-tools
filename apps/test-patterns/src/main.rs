@@ -271,13 +271,12 @@ impl eframe::App for PatternsApp {
                     } else {
                         tr(self.language, "Start sending", "送出を開始")
                     };
-                    let button =
-                        egui::Button::new(egui::RichText::new(label).strong()).fill(if running {
-                            egui::Color32::from_rgb(172, 54, 54)
-                        } else {
-                            egui::Color32::from_rgb(38, 128, 92)
-                        });
-                    if ui.add_enabled(true, button).clicked() {
+                    let clicked = if running {
+                        nct_ui::danger_button(ui, label).clicked()
+                    } else {
+                        nct_ui::primary_button(ui, label).clicked()
+                    };
+                    if clicked {
                         if running {
                             if let Some(stop) = &self.stop {
                                 stop.store(true, Ordering::Release);
@@ -406,8 +405,9 @@ impl eframe::App for PatternsApp {
             egui::ScrollArea::vertical().show(ui, |ui| {
                 if let Some(error) = &error {
                     ui.add_space(8.0);
+                    let danger = nct_ui::palette(ui.ctx()).danger;
                     ui.colored_label(
-                        egui::Color32::from_rgb(236, 120, 120),
+                        danger,
                         format!("{}: {error}", tr(self.language, "Error", "エラー")),
                     );
                 }

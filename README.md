@@ -20,7 +20,9 @@ Router, Recorder, virtual webcam, NDI Bridge/Remote, HX encoding, and system-aud
 The official NDI Access Manager configuration affects every NDI application on the machine. NCT Access Manager only reads the configuration file and, on Windows, HKLM policy overrides. It does not write files, edit the registry, request elevation, or repair a broken configuration.
 
 - Windows file: `%ProgramData%\NDI\ndi-config.v1.json`
-- Other operating systems: known per-user and system locations are searched. `NCT_NDI_CONFIG` can point to an explicit read-only file for inspection or tests.
+- macOS: `~/.ndi/ndi-config.v1.json` (NDI 6 and later), then `/Library/Application Support/NDI/ndi-config.v1.json` and `~/Library/Application Support/NDI/ndi-config.v1.json`
+- Linux and other Unix: `~/.ndi/ndi-config.v1.json`, then `/etc/ndi/ndi-config.v1.json`
+- `NCT_NDI_CONFIG` can point to an explicit read-only file for inspection or tests.
 - Values that look like passphrases, tokens, secrets, or credentials are redacted.
 - Vendor applications read their configuration at startup, so changes made in the official Access Manager require those applications to restart.
 
@@ -68,11 +70,11 @@ The macOS builds are not notarized. When launching a downloaded DMG, Gatekeeper 
 
 On first launch, macOS asks whether NDI Community Tools may access the local network. Allow it: Studio Monitor needs this to discover and receive NDI sources. The individual tools may also ask on their first launch. If access was denied, enable the app and tools in System Settings > Privacy & Security > Local Network.
 
-The native tools use egui/eframe with wgpu. The launcher is Tauri 2 with a strict content security policy and only starts tool IDs from the compiled manifest; it never accepts an arbitrary executable path from the frontend.
+The native tools use egui/eframe with wgpu and share their palette and control styling through `nct-ui`. The launcher is Tauri 2 with a strict content security policy and only starts tool IDs from the compiled manifest; it never accepts an arbitrary executable path from the frontend. Its frontend uses Tailwind CSS v4 and Lucide icons.
 
 ## Diagnostics and privacy
 
-Studio Monitor shows read-only reception diagnostics: frame rate, a measured receive bitrate from byte deltas, cumulative receiver drops, the drop rate over the latest interval, preview frames skipped by the bounded channel, the longest video-frame arrival gap, reconnect count, and transport latency when the transport reports it. The drop rate covers avconduit receiver drops and preview-channel skips, not wire packet loss; the current relay does not expose packet-loss counters. Its advanced diagnostics also show declared colour primaries/transfer/matrix/range, declared bit depth, the received audio format, opaque source metadata when supplied, and the capabilities reported by the source. These are display-only: the reconstructed picture is still 8-bit.
+Studio Monitor shows read-only reception diagnostics: frame rate, a measured receive bitrate from byte deltas, cumulative receiver drops, the drop rate over the latest interval, preview frames skipped by the bounded channel, the longest video-frame arrival gap, reconnect count, and transport latency when the transport reports it. The drop rate covers avconduit receiver drops and preview-channel skips, not wire packet loss; the current relay does not expose packet-loss counters. Its advanced diagnostics also show declared colour primaries/transfer/matrix/range, declared bit depth, the received audio format, opaque source metadata when supplied, and the capabilities reported by the source. It also shows the avconduit transport label and the source's raw TXT attributes; the current relay does not expose connected receiver count, negotiated protocol version, or TCP/RUDP mode. These are display-only: the reconstructed picture is still 8-bit.
 
 **Auto quality** is an opt-in, per-session control. It starts at full quality, requests the reduced stream after two consecutive intervals with dropped frames, and returns to full after ten clean intervals. A manual quality choice turns it off. It is not persisted as an NDI configuration and does not modify vendor settings. No telemetry is sent. Logs are local and may contain source names and network addresses.
 

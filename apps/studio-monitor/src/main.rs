@@ -73,6 +73,7 @@ struct MonitorApp {
     discovery: DiscoveryService,
     sources: Vec<Source>,
     selected_name: Option<String>,
+    connected_source: Option<Source>,
     session: Option<MonitorSession>,
     state: Option<ConnectionState>,
     video_texture: Option<TextureHandle>,
@@ -94,7 +95,6 @@ struct MonitorApp {
     audio_device_index: usize,
     audio_enabled: bool,
     volume: u8,
-    muted: bool,
     remote_control: bool,
     remote_capture: bool,
     last_pointer: Option<(u16, u16, bool, bool)>,
@@ -141,6 +141,7 @@ impl MonitorApp {
             discovery: DiscoveryService::start(),
             sources: Vec::new(),
             selected_name: None,
+            connected_source: None,
             session: None,
             state: None,
             video_texture: None,
@@ -162,7 +163,6 @@ impl MonitorApp {
             audio_device_index: 0,
             audio_enabled: true,
             volume: 100,
-            muted: false,
             remote_control: false,
             remote_capture: false,
             last_pointer: None,
@@ -186,6 +186,7 @@ impl MonitorApp {
         self.release_remote();
         self.session = None;
         self.selected_name = Some(source.name.clone());
+        self.connected_source = Some(source.clone());
         self.state = Some(ConnectionState::Connecting);
         self.peer = PeerInfo::default();
         self.tally = TallyState::default();
@@ -219,6 +220,7 @@ impl MonitorApp {
     fn disconnect(&mut self) {
         self.release_remote();
         self.session = None;
+        self.connected_source = None;
         self.state = None;
         self.peer = PeerInfo::default();
         self.tally = TallyState::default();
@@ -366,7 +368,6 @@ impl MonitorApp {
     fn apply_audio_controls(&mut self) {
         if let Some(player) = &self.audio {
             player.set_volume(self.volume);
-            player.set_muted(self.muted);
         }
     }
 
@@ -541,6 +542,7 @@ impl eframe::App for MonitorApp {
         self.audio_peak_r *= 0.92;
         self.drain_events(&ctx);
         self.apply_audio_controls();
+        let p = nct_ui::palette(&ctx);
 
         let toggle_clean = ctx.input(|i| i.key_pressed(Key::F11));
         if toggle_clean {
@@ -592,10 +594,10 @@ impl eframe::App for MonitorApp {
                     }
                 };
                 let color = match self.state {
-                    Some(ConnectionState::Connected) => Color32::from_rgb(80, 200, 130),
-                    Some(ConnectionState::Reconnecting { .. }) => Color32::from_rgb(240, 170, 60),
-                    Some(ConnectionState::Disconnected) => Color32::from_rgb(230, 100, 100),
-                    _ => Color32::from_gray(150),
+                    Some(ConnectionState::Connected) => p.success,
+                    Some(ConnectionState::Reconnecting { .. }) => p.warning,
+                    Some(ConnectionState::Disconnected) => p.danger,
+                    _ => p.muted,
                 };
                 ui.colored_label(color, state_text);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -721,7 +723,7 @@ impl eframe::App for MonitorApp {
                         tally_lamps(ui, self.language, self.tally.program, self.tally.preview, true);
                         if let Some(message) = &self.tally_unsupported {
                             ui.colored_label(
-                                Color32::from_rgb(235, 170, 70),
+                                p.warning,
                                 format!("{}: {message}", tr(self.language, "Tally unsupported", "タリー未対応")),
                             );
                         }
@@ -739,29 +741,43 @@ impl eframe::App for MonitorApp {
                     ui.checkbox(&mut self.audio_enabled, tr(self.language, "Play audio", "音声を再生"));
                     ui.horizontal(|ui| {
                         ui.label(tr(self.language, "Volume", "音量"));
-                        ui.add(egui::Slider::new(&mut self.volume, 0..=100).show_value(true));
+                        ui.add_enabled(
+                            self.audio_enabled,
+                            egui::Slider::new(&mut self.volume, 0..=100).show_value(true),
+                        );
                     });
-                    ui.checkbox(&mut self.muted, tr(self.language, "Mute", "ミュート"));
-                    egui::ComboBox::from_id_salt("audio-device")
-                        .selected_text(
-                            self.audio_devices
-                                .get(self.audio_device_index)
-                                .cloned()
-                                .unwrap_or_else(|| tr(self.language, "System default", "システム既定").into()),
-                        )
-                        .show_ui(ui, |ui| {
-                            if self.audio_devices.is_empty() {
-                                ui.label(tr(self.language, "No output devices", "出力デバイスがありません"));
-                            }
-                            for (index, name) in self.audio_devices.iter().enumerate() {
-                                if ui
-                                    .selectable_value(&mut self.audio_device_index, index, name)
-                                    .changed()
-                                {
-                                    new_audio_device = Some(index);
+                    ui.add_enabled_ui(self.audio_enabled, |ui| {
+                        egui::ComboBox::from_id_salt("audio-device")
+                            .selected_text(
+                                self.audio_devices
+                                    .get(self.audio_device_index)
+                                    .cloned()
+                                    .unwrap_or_else(|| {
+                                        tr(self.language, "System default", "システム既定").into()
+                                    }),
+                            )
+                            .show_ui(ui, |ui| {
+                                if self.audio_devices.is_empty() {
+                                    ui.label(tr(
+                                        self.language,
+                                        "No output devices",
+                                        "出力デバイスがありません",
+                                    ));
                                 }
-                            }
-                        });
+                                for (index, name) in self.audio_devices.iter().enumerate() {
+                                    if ui
+                                        .selectable_value(
+                                            &mut self.audio_device_index,
+                                            index,
+                                            name,
+                                        )
+                                        .changed()
+                                    {
+                                        new_audio_device = Some(index);
+                                    }
+                                }
+                            });
+                    });
                     if let Some(player) = &self.audio {
                         match player.status() {
                             AudioStatus::Ready { .. } => {}
@@ -770,7 +786,7 @@ impl eframe::App for MonitorApp {
                             }
                             AudioStatus::Unavailable(reason) => {
                                 ui.colored_label(
-                                    Color32::from_rgb(235, 170, 70),
+                                    p.warning,
                                     format!("{}: {reason}", tr(self.language, "Audio unavailable", "音声を再生できません")),
                                 );
                             }
@@ -805,7 +821,7 @@ impl eframe::App for MonitorApp {
                             } else {
                                 tr(self.language, "Click the video to send input.", "映像をクリックすると入力送信を開始します。")
                             };
-                            ui.colored_label(Color32::from_rgb(240, 180, 80), text);
+                            ui.colored_label(p.warning, text);
                         }
                         ui.label(
                             egui::RichText::new(tr(self.language,
@@ -861,8 +877,9 @@ impl eframe::App for MonitorApp {
                         }
                         None => {
                             ui.label(format!(
-                                "{} —",
-                                tr(self.language, "Drop rate (last interval)", "ドロップ率（直近）")
+                                "{}: {}",
+                                tr(self.language, "Drop rate (last interval)", "ドロップ率（直近）"),
+                                tr(self.language, "n/a", "なし")
                             ));
                         }
                     }
@@ -877,8 +894,9 @@ impl eframe::App for MonitorApp {
                             tr(self.language, "Max frame gap", "最大フレーム間隔")
                         ),
                         None => format!(
-                            "{} —",
-                            tr(self.language, "Max frame gap", "最大フレーム間隔")
+                            "{}: {}",
+                            tr(self.language, "Max frame gap", "最大フレーム間隔"),
+                            tr(self.language, "n/a", "なし")
                         ),
                     });
                     ui.label(format!(
@@ -892,7 +910,7 @@ impl eframe::App for MonitorApp {
                             tr(self.language, "Transport latency", "転送遅延")
                         ),
                         None => format!(
-                            "{} — {}",
+                            "{}: {}",
                             tr(self.language, "Transport latency", "転送遅延"),
                             tr(self.language, "not reported", "未報告")
                         ),
@@ -918,6 +936,63 @@ impl eframe::App for MonitorApp {
                             "{}: {quality} ({mode})",
                             tr(self.language, "Quality", "画質")
                         ));
+                        if let Some(source) = &self.connected_source {
+                            ui.label(format!(
+                                "{}: {}",
+                                tr(self.language, "Source", "ソース"),
+                                source.name
+                            ));
+                            ui.label(format!(
+                                "{}: {}",
+                                tr(
+                                    self.language,
+                                    "Source transport",
+                                    "ソースのトランスポート"
+                                ),
+                                source.transport
+                            ))
+                            .on_hover_text(tr(
+                                self.language,
+                                "Transport reported by avconduit. The current relay does not expose NDI's TCP/RUDP mode or protocol version.",
+                                "avconduit が報告するトランスポートです。現在の relay は NDI の TCP/RUDP モードやプロトコルバージョンを公開していません。",
+                            ));
+                            if !source.groups.is_empty() {
+                                ui.label(format!(
+                                    "{}: {}",
+                                    tr(self.language, "Groups", "グループ"),
+                                    source.groups.join(", ")
+                                ));
+                            }
+                            if source.attributes.is_empty() {
+                                ui.label(tr(
+                                    self.language,
+                                    "Source attributes: none",
+                                    "ソース属性: なし",
+                                ));
+                            } else {
+                                ui.label(
+                                    egui::RichText::new(tr(
+                                        self.language,
+                                        "Source attributes",
+                                        "ソース属性",
+                                    ))
+                                    .small()
+                                    .strong(),
+                                )
+                                .on_hover_text(tr(
+                                    self.language,
+                                    "Raw TXT record advertised by the source.",
+                                    "ソースが広告している TXT レコードの生データです。",
+                                ));
+                                for (key, value) in &source.attributes {
+                                    ui.label(
+                                        egui::RichText::new(format!("{key} = {value}"))
+                                            .monospace()
+                                            .small(),
+                                    );
+                                }
+                            }
+                        }
                         match &self.video_color {
                             Some(color) => {
                                 ui.label(format!(
@@ -1001,8 +1076,8 @@ impl eframe::App for MonitorApp {
                         ui.label(
                             egui::RichText::new(tr(
                                 self.language,
-                                "Wire packet-loss counters are not exposed by this transport. Drop rate and frame gap are measured by this application.",
-                                "このトランスポートはワイヤ上のパケットロス数を公開していません。ドロップ率とフレーム間隔はこのアプリで実測しています。",
+                                "avconduit does not expose connected receiver count, wire packet-loss counters, the negotiated protocol version, or TCP/RUDP mode. Any version advertised in the source's TXT record is listed above. Drop rate and frame gap are measured by this application.",
+                                "avconduit は接続クライアント数、ワイヤ上のパケットロス数、ネゴシエートされたプロトコルバージョン、TCP/RUDP モードを公開していません。ソースの TXT レコードに広告されたバージョンは上に表示されます。ドロップ率とフレーム間隔はこのアプリで実測しています。",
                             ))
                             .small()
                             .weak(),
@@ -1025,7 +1100,7 @@ impl eframe::App for MonitorApp {
                         .show(&ctx, |ui| {
                             egui::Frame::popup(ui.style()).show(ui, |ui| {
                                 ui.colored_label(
-                                    Color32::from_rgb(255, 150, 140),
+                                    p.danger,
                                     format!("{}: {error}", tr(self.language, "Error", "エラー")),
                                 );
                             });
