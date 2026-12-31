@@ -17,8 +17,33 @@ use nct_media::{
 };
 use nct_ui::tally_lamps;
 
+#[cfg(target_os = "macos")]
+fn warm_local_network_permission() {
+    let marker = nct_core::config_dir().join("studio-monitor-local-network-permission");
+    if marker.exists() {
+        return;
+    }
+    std::thread::spawn(move || {
+        match nct_media::MediaSender::create("NCT Studio Monitor", false, false) {
+            Ok(sender) => {
+                std::thread::sleep(std::time::Duration::from_secs(2));
+                sender.close();
+                if let Some(parent) = marker.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                let _ = std::fs::write(&marker, "prompted\n");
+            }
+            Err(error) => {
+                eprintln!("local network permission warm-up failed: {error}");
+            }
+        }
+    });
+}
+
 fn main() -> eframe::Result<()> {
     init_logging();
+    #[cfg(target_os = "macos")]
+    warm_local_network_permission();
     let overrides = LaunchOverrides::from_process();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -750,5 +775,16 @@ impl eframe::App for MonitorApp {
             }
         }
         let _ = self.theme;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn macos_info_plist_declares_local_network() {
+        let plist = include_str!("../Info.plist");
+        assert!(plist.contains("NSLocalNetworkUsageDescription"));
+        assert!(plist.contains("NSBonjourServices"));
+        assert!(plist.contains("_ndi._tcp"));
     }
 }

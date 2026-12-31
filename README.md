@@ -64,6 +64,8 @@ bun scripts/prepare-sidecars.mjs release --target universal-apple-darwin
 
 The macOS builds are not notarized. When launching a downloaded DMG, Gatekeeper may require **Open** from the context menu or removal of the quarantine attribute; local development builds are not affected.
 
+On first launch, macOS asks whether NDI Community Tools may access the local network. Allow it: Studio Monitor needs this to discover and receive NDI sources. The individual tools may also ask on their first launch. If access was denied, enable the app and tools in System Settings > Privacy & Security > Local Network.
+
 `Cargo.toml` keeps release build dependencies unstripped (`[profile.release.build-override] strip = false`). This is required for proc-macro dylibs to load on macOS 27 with the pinned Rust 1.97 toolchain.
 
 The native tools use egui/eframe with wgpu. The launcher is Tauri 2 with a strict content security policy and only starts tool IDs from the compiled manifest; it never accepts an arbitrary executable path from the frontend.

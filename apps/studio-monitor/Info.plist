@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleDisplayName</key>
+	<string>NCT Studio Monitor</string>
+	<key>CFBundleExecutable</key>
+	<string>nct-studio-monitor</string>
+	<key>CFBundleIdentifier</key>
+	<string>lab.mikansei.nct-studio-monitor</string>
+	<key>CFBundleName</key>
+	<string>NCT Studio Monitor</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.1.0</string>
+	<key>CFBundleVersion</key>
+	<string>0.1.0</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_ndi._tcp</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>NCT Studio Monitor discovers and communicates with NDI sources and receivers on your local network.</string>
+</dict>
+</plist>

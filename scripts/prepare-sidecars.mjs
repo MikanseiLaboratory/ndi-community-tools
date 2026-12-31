@@ -109,3 +109,55 @@ if (isUniversal) {
     console.log(`sidecar: ${name} -> ${merged}`);
   }
 }
+
+// macOS local network privacy attaches to an app identity, not to a child
+// process of the launcher. Package the tools as small .app bundles so each one
+// has its own Info.plist and can be launched through LaunchServices.
+if (process.platform === "darwin") {
+  const macosApps = [
+    {
+      package: "nct-studio-monitor",
+      name: "NCT Studio Monitor",
+      identifier: "lab.mikansei.nct-studio-monitor",
+      plist: "apps/studio-monitor/Info.plist",
+    },
+    {
+      package: "nct-test-patterns",
+      name: "NCT Test Patterns",
+      identifier: "lab.mikansei.nct-test-patterns",
+      plist: "apps/test-patterns/Info.plist",
+    },
+    {
+      package: "nct-access-manager",
+      name: "NCT Access Manager",
+      identifier: "lab.mikansei.nct-access-manager",
+      plist: "apps/access-manager/Info.plist",
+    },
+  ];
+  for (const app of macosApps) {
+    const source = isUniversal
+      ? join(destination, `${app.package}-universal-apple-darwin`)
+      : staged.get(`${app.package}:${targets[0]}`);
+    if (!source || !existsSync(source)) {
+      throw new Error(`missing macOS tool binary for ${app.package}`);
+    }
+    const bundle = join(destination, `${app.name}.app`);
+    const macosDir = join(bundle, "Contents", "MacOS");
+    rmSync(bundle, { recursive: true, force: true });
+    mkdirSync(macosDir, { recursive: true });
+    const executable = join(macosDir, app.package);
+    copyFileSync(source, executable);
+    copyFileSync(resolve(root, app.plist), join(bundle, "Contents", "Info.plist"));
+    execFileSync(
+      "codesign",
+      ["--force", "--sign", "-", "--identifier", app.identifier, executable],
+      { stdio: "inherit" },
+    );
+    execFileSync(
+      "codesign",
+      ["--force", "--sign", "-", "--identifier", app.identifier, bundle],
+      { stdio: "inherit" },
+    );
+    console.log(`macos app: ${bundle}`);
+  }
+}

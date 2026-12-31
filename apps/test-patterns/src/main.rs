@@ -481,3 +481,14 @@ impl eframe::App for PatternsApp {
         });
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn macos_info_plist_declares_local_network() {
+        let plist = include_str!("../Info.plist");
+        assert!(plist.contains("NSLocalNetworkUsageDescription"));
+        assert!(plist.contains("NSBonjourServices"));
+        assert!(plist.contains("_ndi._tcp"));
+    }
+}
